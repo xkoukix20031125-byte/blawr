@@ -5,7 +5,15 @@
 let onlinePeer = null;
 let onlineConnection = null;
 let onlineRole = null;
+// ======================================
+// ONLINE BATTLE DATA
+// ======================================
 
+let onlineSelectedCharacter = null;
+let onlineOpponentCharacter = null;
+
+let onlineReady = false;
+let onlineOpponentReady = false;
 function startOnlineConnection() {
   if (typeof Peer !== "function") {
     alert("PeerJSが読み込まれていません！");
