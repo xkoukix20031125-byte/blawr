@@ -2308,7 +2308,7 @@ drawPixelFighter(cpu);
 // ==========================================
 // MAIN LOOP
 // ==========================================
-
+alert("JAVASCRIPT STARTED");
 function loop() {
   update();
   draw();
