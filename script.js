@@ -1,3 +1,85 @@
+// ======================================
+// ONLINE BATTLE SYSTEM
+// ======================================
+
+let onlinePeer = null;
+let onlineConnection = null;
+let onlineRole = null;
+
+function startOnlineConnection() {
+  if (typeof Peer !== "function") {
+    alert("PeerJSが読み込まれていません！");
+    return;
+  }
+
+  const choice = prompt(
+    "ONLINE BATTLE\n\n1：ルームを作成\n2：ルームに参加"
+  );
+
+  if (choice !== "1" && choice !== "2") return;
+
+  onlineRole = choice === "1" ? "host" : "guest";
+  onlinePeer = new Peer();
+
+  onlinePeer.on("open", (id) => {
+    if (onlineRole === "host") {
+      alert("ルームを作成しました！\n\nルームID:\n" + id);
+      document.getElementById("status").textContent =
+        "WAITING FOR PLAYER...";
+    } else {
+      const roomId = prompt("参加するルームIDを入力");
+
+      if (!roomId) {
+        onlinePeer.destroy();
+        return;
+      }
+
+      onlineConnection = onlinePeer.connect(roomId);
+      setupOnlineConnection(onlineConnection);
+    }
+  });
+
+  if (onlineRole === "host") {
+    onlinePeer.on("connection", (connection) => {
+      if (onlineConnection) {
+        connection.close();
+        return;
+      }
+
+      onlineConnection = connection;
+      setupOnlineConnection(connection);
+    });
+  }
+
+  onlinePeer.on("error", (error) => {
+    alert("オンライン接続エラー:\n" + error.type);
+    document.getElementById("status").textContent = "CONNECTION ERROR";
+  });
+}
+
+function setupOnlineConnection(connection) {
+  connection.on("open", () => {
+    document.getElementById("status").textContent = "ONLINE CONNECTED!";
+    connection.send({ type: "hello" });
+    alert("オンライン接続成功！");
+  });
+
+  connection.on("data", (data) => {
+    if (data && data.type === "hello") {
+      document.getElementById("status").textContent =
+        "PLAYER CONNECTED!";
+    }
+  });
+
+  connection.on("close", () => {
+    document.getElementById("status").textContent = "PLAYER DISCONNECTED";
+    onlineConnection = null;
+  });
+
+  connection.on("error", (error) => {
+    console.error("Connection error:", error);
+  });
+}
 
 /* ==========================================
    WEB BRAWL Ver.0.7
@@ -1976,85 +2058,3 @@ if (status) status.textContent = "READY TO FIGHT!";
 
 console.log("WEB BRAWL Ver.0.7 loaded!");
 
-// ======================================
-// ONLINE BATTLE SYSTEM
-// ======================================
-
-let onlinePeer = null;
-let onlineConnection = null;
-let onlineRole = null;
-
-function startOnlineConnection() {
-  if (typeof Peer !== "function") {
-    alert("PeerJSが読み込まれていません！");
-    return;
-  }
-
-  const choice = prompt(
-    "ONLINE BATTLE\n\n1：ルームを作成\n2：ルームに参加"
-  );
-
-  if (choice !== "1" && choice !== "2") return;
-
-  onlineRole = choice === "1" ? "host" : "guest";
-  onlinePeer = new Peer();
-
-  onlinePeer.on("open", (id) => {
-    if (onlineRole === "host") {
-      alert("ルームを作成しました！\n\nルームID:\n" + id);
-      document.getElementById("status").textContent =
-        "WAITING FOR PLAYER...";
-    } else {
-      const roomId = prompt("参加するルームIDを入力");
-
-      if (!roomId) {
-        onlinePeer.destroy();
-        return;
-      }
-
-      onlineConnection = onlinePeer.connect(roomId);
-      setupOnlineConnection(onlineConnection);
-    }
-  });
-
-  if (onlineRole === "host") {
-    onlinePeer.on("connection", (connection) => {
-      if (onlineConnection) {
-        connection.close();
-        return;
-      }
-
-      onlineConnection = connection;
-      setupOnlineConnection(connection);
-    });
-  }
-
-  onlinePeer.on("error", (error) => {
-    alert("オンライン接続エラー:\n" + error.type);
-    document.getElementById("status").textContent = "CONNECTION ERROR";
-  });
-}
-
-function setupOnlineConnection(connection) {
-  connection.on("open", () => {
-    document.getElementById("status").textContent = "ONLINE CONNECTED!";
-    connection.send({ type: "hello" });
-    alert("オンライン接続成功！");
-  });
-
-  connection.on("data", (data) => {
-    if (data && data.type === "hello") {
-      document.getElementById("status").textContent =
-        "PLAYER CONNECTED!";
-    }
-  });
-
-  connection.on("close", () => {
-    document.getElementById("status").textContent = "PLAYER DISCONNECTED";
-    onlineConnection = null;
-  });
-
-  connection.on("error", (error) => {
-    console.error("Connection error:", error);
-  });
-}
