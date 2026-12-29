@@ -1649,40 +1649,6 @@ function attack(attacker, defender, type) {
   }
 }
 
-  if (
-    attacker.character.id === "C" &&
-    !attacker.grounded
-  ) {
-    damage *= attacker.character.airMultiplier;
-  }
-
-  const range =
-    type === "smash" ? 105 :
-    type === "special" ? 95 : 75;
-
-  let hitX = attacker.x + attacker.w / 2;
-  let hitY = attacker.y + attacker.h / 2;
-
-  if (direction === "up") {
-    hitY -= 55;
-  } else if (direction === "down") {
-    hitY += 55;
-  } else {
-    hitX += attacker.facing * 48;
-  }
-
-  const dx = defender.x + defender.w / 2 - hitX;
-  const dy = defender.y + defender.h / 2 - hitY;
-
-  const hit =
-    Math.abs(dx) < range * 0.65 &&
-    Math.abs(dy) < range * 0.65;
-
-  if (hit && defender.invincible <= 0) {
-    applyHit(attacker, defender, damage, direction, type);
-  }
-}
-
 // ==========================================
 // DODGE
 // ==========================================
