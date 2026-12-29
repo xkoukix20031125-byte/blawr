@@ -2064,10 +2064,6 @@ function draw() {
   ctx.fillStyle = "#ff0000";
   ctx.fillRect(100, 100, 500, 200);
 
-  ctx.fillStyle = "#ffffff";
-  ctx.font = "40px Arial";
-  ctx.fillText("DRAW TEST", 150, 200);
-
   drawTitleScreen();
   return;
 }
