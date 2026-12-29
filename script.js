@@ -1529,7 +1529,7 @@ function updatePlayer() {
 }
 
 // ==========================================
-// CPU AI
+// CPU AI - FASTER MOVEMENT
 // ==========================================
 
 function updateCPU() {
@@ -1558,8 +1558,9 @@ function updateCPU() {
 
     const direction = Math.sign(target - cpu.x);
 
-    cpu.vx += direction * 0.9;
-    cpu.vx = clamp(cpu.vx, -5, 5);
+    // 復帰速度アップ
+    cpu.vx += direction * 1.1;
+    cpu.vx = clamp(cpu.vx, -6, 6);
 
     if (
       cpu.jumps < cpu.maxJumps &&
@@ -1578,8 +1579,9 @@ function updateCPU() {
   }
 
   if (abs > 65) {
-    cpu.vx += Math.sign(distance) * 0.55;
-    cpu.vx = clamp(cpu.vx, -4, 4);
+    // 通常移動速度アップ
+    cpu.vx += Math.sign(distance) * 0.85;
+    cpu.vx = clamp(cpu.vx, -6, 6);
   } else {
     const chance = Math.random();
 
