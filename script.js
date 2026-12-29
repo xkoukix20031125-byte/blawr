@@ -1420,11 +1420,23 @@ function throwTarget(attacker) {
 }
 
 function updateGrab(f) {
+  if (f.respawning) {
+    if (f.grabbingTarget) {
+      f.grabbingTarget.grabbedBy = null;
+      f.grabbingTarget = null;
+    }
+    return;
+  }
+
   if (!f.grabbingTarget) return;
 
   const target = f.grabbingTarget;
 
-  if (target.stocks <= 0 || gameOver) {
+  if (
+    target.stocks <= 0 ||
+    target.respawning ||
+    gameOver
+  ) {
     target.grabbedBy = null;
     f.grabbingTarget = null;
     return;
