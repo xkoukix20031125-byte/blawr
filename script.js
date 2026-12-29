@@ -653,7 +653,32 @@ function drawBackground() {
     rect(p.x, p.y + p.h, p.w, 5, "#17182e");
   });
 }
+// ======================================
+// RESPAWN PLATFORMS
+// ======================================
 
+function drawRespawnPlatforms() {
+  [player, cpu].forEach(f => {
+    if (!f.respawning) return;
+
+    const x = f.respawnPlatformX;
+    const y = f.respawnPlatformY;
+
+    ctx.save();
+
+    ctx.globalAlpha = 0.85;
+
+    rect(x, y, 100, 12, "#d9eaff");
+    rect(x, y + 12, 100, 5, "#7899cc");
+
+    rect(x + 5, y + 2, 90, 3, "#ffffff");
+
+    ctx.globalAlpha = 0.25;
+    rect(x - 5, y - 8, 110, 30, "#8ecaff");
+
+    ctx.restore();
+  });
+}
 // ==========================================
 // PIXEL CHARACTER DRAWING
 // ==========================================
