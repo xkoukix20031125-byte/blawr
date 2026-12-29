@@ -1,6 +1,3 @@
-document.body.innerHTML = "JAVASCRIPT RUNNING!";
-alert("SCRIPT START");
-
 const canvas = document.getElementById("game");
 const ctx = canvas.getContext("2d");
 // ======================================
@@ -19,8 +16,8 @@ let onlineOpponentCharacter = null;
 
 let onlineReady = false;
 let onlineOpponentReady = false;
-function startOnlineConnection() {
 let onlineMode = false;
+function startOnlineConnection() {
   if (typeof Peer !== "function") {
     alert("PeerJSが読み込まれていません！");
     return;
@@ -1865,49 +1862,34 @@ function menuConfirm() {
   }
 
   if (gameState === "select") {
-  const selected = choices[selectIndex];
+    const selected = choices[selectIndex];
 
-  // ONLINE BATTLE
-  if (onlineMode) {
-    onlineSelectedCharacter = chooseCharacter(selected);
-    onlineReady = true;
+    if (onlineMode) {
+      onlineSelectedCharacter = chooseCharacter(selected);
+      onlineReady = true;
 
-    document.getElementById("status").textContent =
-      "WAITING FOR OPPONENT...";
+      document.getElementById("status").textContent =
+        "WAITING FOR OPPONENT...";
 
-    onlineConnection.send({
-      type: "character",
-      character: onlineSelectedCharacter.id
-    });
+      onlineConnection.send({
+        type: "character",
+        character: onlineSelectedCharacter.id
+      });
 
-    tryStartOnlineBattle();
-    return;
-  }
-
-  // NORMAL CPU BATTLE
-  if (!selectingCPU) {
-    playerCharacter = chooseCharacter(selected);
-    selectingCPU = true;
-    selectIndex = 0;
-  } else {
-    cpuCharacter = chooseCharacter(selected);
-    startBattle();
-  }
-}
-function menuConfirm() {
-  if (gameState === "title") {
-    if (menuIndex === 0) {
-      gameState = "select";
-      selectingCPU = false;
-      selectIndex = 0;
-    } else if (menuIndex === 1) {
-      startOnlineConnection();
-    } else if (menuIndex === 2) {
-      gameState = "howto";
-    } else if (menuIndex === 3) {
-      gameState = "about";
+      tryStartOnlineBattle();
+      return;
     }
 
+    if (!selectingCPU) {
+      playerCharacter = chooseCharacter(selected);
+      selectingCPU = true;
+      selectIndex = 0;
+    } else {
+      cpuCharacter = chooseCharacter(selected);
+      startBattle();
+    }
+  }
+}
     return;
   }
 
