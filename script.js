@@ -1836,6 +1836,7 @@ function updatePlayer() {
 // ==========================================
 
 function updateCPU() {
+  if (cpu.respawning) return;
   if (gameOver || cpu.grabbedBy || cpu.grabbingTarget) return;
 
   // AIの判断間隔
