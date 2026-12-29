@@ -1858,16 +1858,33 @@ function menuConfirm() {
   }
 
   if (gameState === "select") {
-    const selected = choices[selectIndex];
+  const selected = choices[selectIndex];
 
-    if (!selectingCPU) {
-      playerCharacter = chooseCharacter(selected);
-      selectingCPU = true;
-      selectIndex = 0;
-    } else {
-      cpuCharacter = chooseCharacter(selected);
-      startBattle();
-    }
+  // ONLINE BATTLE
+  if (onlineMode) {
+    onlineSelectedCharacter = chooseCharacter(selected);
+    onlineReady = true;
+
+    document.getElementById("status").textContent =
+      "WAITING FOR OPPONENT...";
+
+    onlineConnection.send({
+      type: "character",
+      character: onlineSelectedCharacter.id
+    });
+
+    tryStartOnlineBattle();
+    return;
+  }
+
+  // NORMAL CPU BATTLE
+  if (!selectingCPU) {
+    playerCharacter = chooseCharacter(selected);
+    selectingCPU = true;
+    selectIndex = 0;
+  } else {
+    cpuCharacter = chooseCharacter(selected);
+    startBattle();
   }
 }
 function menuConfirm() {
