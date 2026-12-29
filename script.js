@@ -351,21 +351,38 @@ function jump(f) {
   }
 }
 
-// ======================================
-// DROP THROUGH PLATFORM
-// ======================================
-
 function dropThrough(f) {
   if (!f.grounded || gameOver) return;
 
-  // Platform 0 is the large main floor.
-  // It cannot be dropped through.
-  if (f.platformIndex === 0) return;
+  // 足元にある台を直接調べる
+  const currentBottom = f.y + f.h;
+
+  let standingPlatform = null;
+
+  for (let i = 0; i < platforms.length; i++) {
+    const p = platforms[i];
+
+    const horizontal =
+      f.x + f.w > p.x &&
+      f.x < p.x + p.w;
+
+    const standing =
+      Math.abs(currentBottom - p.y) < 3;
+
+    if (horizontal && standing) {
+      standingPlatform = p;
+      break;
+    }
+  }
+
+  // 一番下の大きい台はすり抜け禁止
+  if (!standingPlatform || standingPlatform === platforms[0]) {
+    return;
+  }
 
   f.dropTimer = 22;
   f.y += 5;
   f.vy = 2;
-
   f.grounded = false;
 }
 
