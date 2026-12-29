@@ -1727,13 +1727,13 @@ function respawn(f) {
 // ==========================================
 
 function checkFall(f) {
-  if (gameOver) return;
+  if (gameOver || f.respawning) return;
 
   const outside =
-    f.y > 590 ||
-    f.y < -180 ||
-    f.x + f.w < -50 ||
-    f.x > W + 50;
+    f.x + f.w < BLAST_ZONE.left ||
+    f.x > BLAST_ZONE.right ||
+    f.y + f.h < BLAST_ZONE.top ||
+    f.y > BLAST_ZONE.bottom;
 
   if (outside && f.invincible <= 0) {
     respawn(f);
