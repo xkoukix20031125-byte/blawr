@@ -1412,6 +1412,27 @@ function updateProjectiles() {
     p.x += p.vx;
     p.life--;
 
+    // Platform collision
+    let blocked = false;
+
+    for (const platform of platforms) {
+      const hitPlatform =
+        p.x + p.radius > platform.x &&
+        p.x - p.radius < platform.x + platform.w &&
+        p.y + p.radius > platform.y &&
+        p.y - p.radius < platform.y + platform.h;
+
+      if (hitPlatform) {
+        blocked = true;
+        break;
+      }
+    }
+
+    if (blocked) {
+      projectiles.splice(i, 1);
+      continue;
+    }
+
     const target = p.owner === player ? cpu : player;
 
     const hit =
@@ -1420,7 +1441,11 @@ function updateProjectiles() {
       p.y > target.y &&
       p.y < target.y + target.h;
 
-    if (hit && target.invincible <= 0) {
+    if (
+      hit &&
+      !target.respawning &&
+      target.invincible <= 0
+    ) {
       applyHit(p.owner, target, 13, "side", "special");
       projectiles.splice(i, 1);
       continue;
