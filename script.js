@@ -797,10 +797,6 @@ function drawPreviewCharacter(character, x, y, scale = 2) {
   ctx.restore();
 }
 
-// ==========================================
-// TITLE SCREEN
-// ==========================================
-
 function drawTitleScreen() {
   drawBackground();
 
@@ -816,29 +812,30 @@ function drawTitleScreen() {
 
   const options = [
     "START BATTLE",
+    "ONLINE BATTLE",
     "HOW TO PLAY",
     "ABOUT"
   ];
 
   options.forEach((option, i) => {
-    const y = 360 + i * 34;
+    const y = 330 + i * 29;
     const selected = menuIndex === i;
 
     if (selected) {
-      rect(330, y - 23, 300, 30, "#354c88");
-      rect(330, y - 23, 5, 30, "#00e5ff");
+      rect(330, y - 21, 300, 27, "#354c88");
+      rect(330, y - 21, 5, 27, "#00e5ff");
     }
 
     text(
       (selected ? "> " : "") + option,
       480,
       y,
-      19,
+      18,
       selected ? "#ffffff" : "#9999bb"
     );
   });
 
-  text("ARROWS: SELECT     ENTER: CONFIRM", 480, 440, 13, "#aaaacc");
+  text("ARROWS: SELECT     ENTER: CONFIRM", 480, 447, 13, "#aaaacc");
 }
 
 // ==========================================
