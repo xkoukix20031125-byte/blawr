@@ -1,11 +1,14 @@
 
 /* ======================================
-   WEB BRAWL Ver.0.4
-   DEFENSE UPDATE
+   WEB BRAWL Ver.0.5
+   DEFENSE + PLATFORM FIX
+   - DOUBLE JUMP
+   - DROP THROUGH SMALL PLATFORMS ONLY
+   - CPU RECOVERY
+   - DIRECTIONAL ATTACK
    - GROUND DODGE
    - AIR DODGE
    - SHIELD
-   - FIXED DROP THROUGH
    ====================================== */
 
 const canvas = document.getElementById("game");
@@ -24,9 +27,9 @@ let shake = 0;
 const keys = {};
 
 const platforms = [
-  { x: 105, y: 430, w: 750, h: 25 },
-  { x: 260, y: 315, w: 145, h: 12 },
-  { x: 555, y: 315, w: 145, h: 12 }
+  { x: 105, y: 430, w: 750, h: 25, solid: true },
+  { x: 260, y: 315, w: 145, h: 12, solid: false },
+  { x: 555, y: 315, w: 145, h: 12, solid: false }
 ];
 
 // ======================================
@@ -55,9 +58,11 @@ function createFighter(x, color, dark, name, facing) {
     jumps: 0,
     maxJumps: 2,
 
-    dropTimer: 0,
+    // Index of the platform being passed through.
+    // -1 means no platform is being passed through.
+    dropPlatformIndex: -1,
+
     lastDown: 0,
-    platformIndex: 0,
 
     attack: 0,
     attackType: "",
@@ -66,13 +71,13 @@ function createFighter(x, color, dark, name, facing) {
 
     invincible: 0,
 
-    // DEFENSE
     dodgeCooldown: 0,
     airDodgeUsed: false,
     dodging: 0,
     shield: false,
 
-    aiTimer: 0
+    aiTimer: 0,
+    platformIndex: 0
   };
 }
 
@@ -164,7 +169,6 @@ function drawFighter(f) {
   const x = Math.round(f.x);
   const y = Math.round(f.y);
 
-  // Shadow
   ctx.fillStyle = "#00000055";
   ctx.beginPath();
   ctx.ellipse(
@@ -176,7 +180,6 @@ function drawFighter(f) {
   );
   ctx.fill();
 
-  // Body
   rect(x + 5, y + 39, 10, 16, f.dark);
   rect(x + 20, y + 39, 10, 16, f.dark);
 
@@ -293,14 +296,26 @@ function updateFighter(f) {
 
   f.grounded = false;
 
-  if (f.dropTimer > 0) {
-    f.dropTimer--;
+  // Check whether the fighter has passed completely
+  // through the platform they dropped from.
+  if (f.dropPlatformIndex !== -1) {
+    const p = platforms[f.dropPlatformIndex];
+
+    if (!p || f.y > p.y + p.h + 2) {
+      f.dropPlatformIndex = -1;
+    }
   }
 
-  // Platform collision
-  if (f.vy >= 0 && f.dropTimer <= 0) {
+  // Platform collision.
+  // Only the selected small platform is ignored.
+  if (f.vy >= 0) {
     for (let i = 0; i < platforms.length; i++) {
       const p = platforms[i];
+
+      if (i === f.dropPlatformIndex) {
+        continue;
+      }
+
       const currentBottom = f.y + f.h;
 
       const horizontal =
@@ -351,13 +366,16 @@ function jump(f) {
   }
 }
 
+// ======================================
+// DROP THROUGH PLATFORM
+// ======================================
+
 function dropThrough(f) {
   if (!f.grounded || gameOver) return;
 
-  // 足元にある台を直接調べる
-  const currentBottom = f.y + f.h;
+  const bottom = f.y + f.h;
 
-  let standingPlatform = null;
+  let standingPlatform = -1;
 
   for (let i = 0; i < platforms.length; i++) {
     const p = platforms[i];
@@ -367,20 +385,20 @@ function dropThrough(f) {
       f.x < p.x + p.w;
 
     const standing =
-      Math.abs(currentBottom - p.y) < 3;
+      Math.abs(bottom - p.y) < 5;
 
     if (horizontal && standing) {
-      standingPlatform = p;
+      standingPlatform = i;
       break;
     }
   }
 
-  // 一番下の大きい台はすり抜け禁止
-  if (!standingPlatform || standingPlatform === platforms[0]) {
+  // Large main platform cannot be passed through.
+  if (standingPlatform <= 0) {
     return;
   }
 
-  f.dropTimer = 22;
+  f.dropPlatformIndex = standingPlatform;
   f.y += 5;
   f.vy = 2;
   f.grounded = false;
@@ -459,8 +477,6 @@ function attack(attacker, defender, type) {
     Math.abs(dy) < range * 0.65;
 
   if (hit && defender.invincible <= 0) {
-
-    // Shield blocks attacks
     if (defender.shield) {
       attacker.vx -= attacker.facing * 2;
       shake = 3;
@@ -505,7 +521,6 @@ function dodge(f) {
   if (keys["w"] || keys["arrowup"]) dy--;
   if (keys["s"] || keys["arrowdown"]) dy++;
 
-  // Default direction
   if (dx === 0 && dy === 0) {
     dx = f.facing;
   }
@@ -516,7 +531,6 @@ function dodge(f) {
   dy /= length;
 
   if (f.grounded) {
-    // Ground dodge
     f.vx = dx * 10;
     f.vy = 0;
 
@@ -524,7 +538,6 @@ function dodge(f) {
     f.invincible = 15;
     f.dodgeCooldown = 38;
   } else {
-    // One air dodge per airtime
     if (f.airDodgeUsed) return;
 
     f.vx = dx * 8;
@@ -572,7 +585,7 @@ function respawn(f) {
   f.grounded = true;
 
   f.jumps = 0;
-  f.dropTimer = 0;
+  f.dropPlatformIndex = -1;
   f.platformIndex = 0;
 
   f.attack = 0;
@@ -765,7 +778,6 @@ function drawHUD() {
 
   ctx.textAlign = "center";
 
-  // Control hint
   ctx.font = "13px Arial";
   ctx.fillStyle = "#b9caff";
 
@@ -962,4 +974,4 @@ function loop() {
 
 loop();
 
-console.log("WEB BRAWL Ver.0.4 loaded!");
+console.log("WEB BRAWL Ver.0.5 loaded!");
