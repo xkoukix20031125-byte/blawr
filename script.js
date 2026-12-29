@@ -68,10 +68,26 @@ let onlineMode = false;
 
 function setupOnlineConnection(connection) {
   connection.on("open", () => {
-    document.getElementById("status").textContent = "ONLINE CONNECTED!";
-    connection.send({ type: "hello" });
-    alert("オンライン接続成功！");
-  });
+  onlineMode = true;
+
+  onlineSelectedCharacter = null;
+  onlineOpponentCharacter = null;
+
+  onlineReady = false;
+  onlineOpponentReady = false;
+
+  selectingCPU = false;
+  selectIndex = 0;
+
+  gameState = "select";
+
+  document.getElementById("status").textContent =
+    "ONLINE CHARACTER SELECT";
+
+  connection.send({ type: "hello" });
+
+  alert("オンライン接続成功！\nキャラクターを選択してください。");
+});
 
   connection.on("data", (data) => {
     if (data && data.type === "hello") {
