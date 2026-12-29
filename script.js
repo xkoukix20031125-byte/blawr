@@ -1138,6 +1138,36 @@ function applyHit(attacker, defender, damage, direction, type) {
 // ==========================================
 
 function updateFighter(f) {
+
+  // Respawn waiting
+  if (f.respawning) {
+    f.respawnTimer--;
+
+    f.x = f.respawnPlatformX + 15;
+    f.y = f.respawnPlatformY - f.h;
+
+    f.vx = 0;
+    f.vy = 0;
+    f.grounded = true;
+
+    if (f.respawnTimer <= 0) {
+      f.respawning = false;
+
+      f.x = f === player ? 260 : 680;
+      f.y = floorY - f.h;
+
+      f.vx = 0;
+      f.vy = 0;
+
+      f.grounded = true;
+      f.jumps = 0;
+      f.invincible = 100;
+    }
+
+    f.animation++;
+    return;
+  }
+
   if (f.grabbedBy) {
     f.vx = 0;
     f.vy = 0;
