@@ -1473,6 +1473,8 @@ function attack(attacker, defender, type) {
     attacker.dodging > 0 ||
     attacker.grabbedBy ||
     attacker.grabbingTarget ||
+    attacker.respawning ||
+    defender.respawning ||
     gameOver
   ) return;
 
@@ -1506,6 +1508,48 @@ function attack(attacker, defender, type) {
       damage *= attacker.character.smashMultiplier;
     }
   }
+
+  if (
+    attacker.character.id === "C" &&
+    !attacker.grounded
+  ) {
+    damage *= attacker.character.airMultiplier;
+  }
+
+  const range =
+    type === "smash" ? 105 :
+    type === "special" ? 95 : 75;
+
+  let hitX = attacker.x + attacker.w / 2;
+  let hitY = attacker.y + attacker.h / 2;
+
+  if (direction === "up") {
+    hitY -= 55;
+  } else if (direction === "down") {
+    hitY += 55;
+  } else {
+    hitX += attacker.facing * 48;
+  }
+
+  const targetX = defender.x + defender.w / 2;
+  const targetY = defender.y + defender.h / 2;
+
+  const dx = targetX - hitX;
+  const dy = targetY - hitY;
+
+  const blocked = isAttackBlocked(
+    hitX, hitY, targetX, targetY
+  );
+
+  const hit =
+    !blocked &&
+    Math.abs(dx) < range * 0.65 &&
+    Math.abs(dy) < range * 0.65;
+
+  if (hit && defender.invincible <= 0) {
+    applyHit(attacker, defender, damage, direction, type);
+  }
+}
 
   if (
     attacker.character.id === "C" &&
