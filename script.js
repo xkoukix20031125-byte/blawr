@@ -2308,7 +2308,6 @@ drawPixelFighter(cpu);
 // ==========================================
 // MAIN LOOP
 // ==========================================
-alert("JAVASCRIPT STARTED");
 function loop() {
   update();
   draw();
@@ -2324,6 +2323,9 @@ window.onerror = function(message, source, line, column) {
     </div>
   `;
 };
+
+alert("JAVASCRIPT STARTED");
+
 loop();
 
 const status = document.getElementById("status");
