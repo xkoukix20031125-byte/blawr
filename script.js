@@ -1975,8 +1975,3 @@ const status = document.getElementById("status");
 if (status) status.textContent = "READY TO FIGHT!";
 
 console.log("WEB BRAWL Ver.0.7 loaded!");
-alert(
-  typeof Peer === "function"
-    ? "PeerJS 読み込み成功！"
-    : "PeerJS 読み込み失敗..."
-);
