@@ -177,6 +177,12 @@ const platforms = [
   { x: 260, y: 315, w: 145, h: 12 },
   { x: 555, y: 315, w: 145, h: 12 }
 ];
+const BLAST_ZONE = {
+  left: -120,
+  right: W + 120,
+  top: -160,
+  bottom: H + 140
+};
 // ======================================
 // ATTACK PLATFORM COLLISION
 // ======================================
