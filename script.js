@@ -1821,7 +1821,22 @@ function menuConfirm() {
     }
   }
 }
+function menuConfirm() {
+  // 既存のコード
+}
 
+// ここに追加！
+function moveSelection(direction) {
+  if (gameState === "title") {
+    menuIndex = (menuIndex + direction + 4) % 4;
+    return;
+  }
+
+  if (gameState === "select") {
+    selectIndex =
+      (selectIndex + direction + choices.length) % choices.length;
+  }
+}
 // ==========================================
 // KEYBOARD
 // ==========================================
