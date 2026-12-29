@@ -1529,12 +1529,13 @@ function updatePlayer() {
 }
 
 // ==========================================
-// CPU AI - FASTER MOVEMENT
+// CPU AI - FAST & AGGRESSIVE
 // ==========================================
 
 function updateCPU() {
   if (gameOver || cpu.grabbedBy || cpu.grabbingTarget) return;
 
+  // AIの判断間隔
   if (cpu.aiTimer > 0) {
     cpu.aiTimer--;
     return;
@@ -1545,6 +1546,7 @@ function updateCPU() {
 
   const abs = Math.abs(distance);
 
+  // ステージ外からの復帰
   const offstage =
     cpu.x < 115 ||
     cpu.x + cpu.w > 845 ||
@@ -1558,9 +1560,8 @@ function updateCPU() {
 
     const direction = Math.sign(target - cpu.x);
 
-    // 復帰速度アップ
-    cpu.vx += direction * 1.1;
-    cpu.vx = clamp(cpu.vx, -6, 6);
+    cpu.vx += direction * 1.4;
+    cpu.vx = clamp(cpu.vx, -8, 8);
 
     if (
       cpu.jumps < cpu.maxJumps &&
@@ -1574,23 +1575,27 @@ function updateCPU() {
       jump(cpu);
     }
 
-    cpu.aiTimer = 4;
+    cpu.aiTimer = 2;
     return;
   }
 
+  // プレイヤーに接近
   if (abs > 65) {
-    // 通常移動速度アップ
-    cpu.vx += Math.sign(distance) * 0.85;
-    cpu.vx = clamp(cpu.vx, -6, 6);
+    cpu.vx += Math.sign(distance) * 1.4;
+    cpu.vx = clamp(cpu.vx, -8, 8);
   } else {
     const chance = Math.random();
 
-    if (abs < 55 && chance < 0.12) {
+    // つかみ
+    if (abs < 55 && chance < 0.16) {
       grab(cpu, player);
-    } else if (chance < 0.45) {
+    }
+
+    // 攻撃
+    else if (chance < 0.55) {
       const type =
-        chance < 0.18 ? "smash" :
-        cpu.character.id === "B" && chance < 0.3
+        chance < 0.22 ? "smash" :
+        cpu.character.id === "B" && chance < 0.38
           ? "special"
           : "normal";
 
@@ -1598,11 +1603,13 @@ function updateCPU() {
     }
   }
 
-  if (cpu.grounded && Math.random() < 0.025) {
+  // ジャンプ
+  if (cpu.grounded && Math.random() < 0.035) {
     jump(cpu);
   }
 
-  cpu.aiTimer = 8;
+  // 次の判断までの時間
+  cpu.aiTimer = 2;
 }
 
 // ==========================================
