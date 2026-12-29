@@ -1,42 +1,124 @@
 
-/* ======================================
-   WEB BRAWL Ver.0.5
-   DEFENSE + PLATFORM FIX
-   - DOUBLE JUMP
-   - DROP THROUGH SMALL PLATFORMS ONLY
-   - CPU RECOVERY
-   - DIRECTIONAL ATTACK
-   - GROUND DODGE
-   - AIR DODGE
-   - SHIELD
-   ====================================== */
+/* ==========================================
+   WEB BRAWL Ver.0.6
+   CHARACTER SELECT + PIXEL ANIMATION
+
+   A: FIGHTER  - Close range
+   B: RANGER   - Projectile special
+   C: SKY      - Triple jump
+   ?: RANDOM
+
+   Controls:
+   A / D       MOVE
+   W           JUMP
+   S           DROP THROUGH PLATFORM
+   J           ATTACK
+   K           SMASH
+   L           SPECIAL
+   SHIFT       DODGE
+   U           SHIELD
+   R           RESTART
+   ========================================== */
 
 const canvas = document.getElementById("game");
 const ctx = canvas.getContext("2d");
 
 const W = 960;
 const H = 540;
-
 const gravity = 0.455;
 const floorY = 430;
 
-let gameOver = false;
 let frame = 0;
 let shake = 0;
+let gameOver = false;
+let gameState = "title";
+
+let menuIndex = 0;
+let selectIndex = 0;
+let selectingCPU = false;
 
 const keys = {};
+const projectiles = [];
 
 const platforms = [
-  { x: 105, y: 430, w: 750, h: 25, solid: true },
-  { x: 260, y: 315, w: 145, h: 12, solid: false },
-  { x: 555, y: 315, w: 145, h: 12, solid: false }
+  { x: 105, y: 430, w: 750, h: 25 },
+  { x: 260, y: 315, w: 145, h: 12 },
+  { x: 555, y: 315, w: 145, h: 12 }
 ];
 
-// ======================================
-// CHARACTER
-// ======================================
+// ==========================================
+// CHARACTER DATA
+// ==========================================
 
-function createFighter(x, color, dark, name, facing) {
+const characters = {
+  A: {
+    id: "A",
+    name: "FIGHTER",
+    title: "CLOSE RANGE",
+    color: "#20cfff",
+    dark: "#075caa",
+    skin: "#ffe0b2",
+    accent: "#ffffff",
+    maxJumps: 2,
+    normalMultiplier: 1.35,
+    smashMultiplier: 1.15,
+    airMultiplier: 1,
+    special: "POWER PUNCH",
+    description: "Powerful close-range attacks."
+  },
+
+  B: {
+    id: "B",
+    name: "RANGER",
+    title: "LONG RANGE",
+    color: "#64e58b",
+    dark: "#167544",
+    skin: "#f5d4a6",
+    accent: "#eaff72",
+    maxJumps: 2,
+    normalMultiplier: 1,
+    smashMultiplier: 0.95,
+    airMultiplier: 1,
+    special: "ENERGY SHOT",
+    description: "Launches a projectile."
+  },
+
+  C: {
+    id: "C",
+    name: "SKY",
+    title: "AERIAL",
+    color: "#c28aff",
+    dark: "#6335a0",
+    skin: "#ffe0c0",
+    accent: "#ffffff",
+    maxJumps: 3,
+    normalMultiplier: 1,
+    smashMultiplier: 1,
+    airMultiplier: 1.5,
+    special: "SKY BURST",
+    description: "Triple jump and aerial power."
+  }
+};
+
+const choices = ["A", "B", "C", "RANDOM"];
+
+let playerCharacter = characters.A;
+let cpuCharacter = characters.B;
+
+function chooseCharacter(id, opponent) {
+  if (id === "RANDOM") {
+    const available = ["A", "B", "C"];
+    id = available[Math.floor(Math.random() * available.length)];
+  }
+
+  return characters[id];
+}
+
+// ==========================================
+// FIGHTER
+// ==========================================
+
+function createFighter(x, character, facing) {
   return {
     x,
     y: floorY - 55,
@@ -46,9 +128,10 @@ function createFighter(x, color, dark, name, facing) {
     w: 34,
     h: 55,
 
-    color,
-    dark,
-    name,
+    character,
+    color: character.color,
+    dark: character.dark,
+    name: character.name,
     facing,
 
     damage: 0,
@@ -56,17 +139,15 @@ function createFighter(x, color, dark, name, facing) {
 
     grounded: true,
     jumps: 0,
-    maxJumps: 2,
+    maxJumps: character.maxJumps,
 
-    // Index of the platform being passed through.
-    // -1 means no platform is being passed through.
     dropPlatformIndex: -1,
-
     lastDown: 0,
 
     attack: 0,
     attackType: "",
     attackDirection: "side",
+    attackHit: false,
     cooldown: 0,
 
     invincible: 0,
@@ -76,54 +157,59 @@ function createFighter(x, color, dark, name, facing) {
     dodging: 0,
     shield: false,
 
-    aiTimer: 0,
-    platformIndex: 0
+    animation: 0,
+    previousX: x,
+    aiTimer: 0
   };
 }
 
-const player = createFighter(
-  260, "#20cfff", "#075caa", "NINJA", 1
-);
+let player = createFighter(260, playerCharacter, 1);
+let cpu = createFighter(680, cpuCharacter, -1);
 
-const cpu = createFighter(
-  680, "#ff5252", "#a51d42", "KNIGHT", -1
-);
-
-// ======================================
-// DRAW HELPERS
-// ======================================
+// ==========================================
+// HELPERS
+// ==========================================
 
 function rect(x, y, w, h, color) {
   ctx.fillStyle = color;
   ctx.fillRect(
     Math.round(x),
     Math.round(y),
-    w,
-    h
+    Math.round(w),
+    Math.round(h)
   );
 }
 
-// ======================================
+function text(str, x, y, size, color, align = "center") {
+  ctx.fillStyle = color;
+  ctx.font = `bold ${size}px Arial`;
+  ctx.textAlign = align;
+  ctx.fillText(str, x, y);
+}
+
+function randomCharacter() {
+  const ids = ["A", "B", "C"];
+  return characters[ids[Math.floor(Math.random() * 3)]];
+}
+
+// ==========================================
 // BACKGROUND
-// ======================================
+// ==========================================
 
 function drawBackground() {
-  const gradient = ctx.createLinearGradient(0, 0, 0, H);
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, "#17183d");
+  g.addColorStop(1, "#34346d");
 
-  gradient.addColorStop(0, "#17183d");
-  gradient.addColorStop(1, "#34346d");
-
-  ctx.fillStyle = gradient;
+  ctx.fillStyle = g;
   ctx.fillRect(0, 0, W, H);
 
   for (let i = 0; i < 55; i++) {
-    rect(
-      (i * 173) % W,
-      (i * 79) % 300,
-      2,
-      2,
-      "#aaaaff"
-    );
+    const x = (i * 173) % W;
+    const y = (i * 79) % 300;
+    const pulse = Math.sin(frame * 0.04 + i) > 0;
+
+    rect(x, y, 2, 2, pulse ? "#aaaaff" : "#555577");
   }
 
   ctx.fillStyle = "#eeeaff";
@@ -150,7 +236,10 @@ function drawBackground() {
 
   platforms.forEach((p, i) => {
     rect(
-      p.x, p.y, p.w, p.h,
+      p.x,
+      p.y,
+      p.w,
+      p.h,
       i === 0 ? "#353b58" : "#7777b8"
     );
 
@@ -159,132 +248,410 @@ function drawBackground() {
   });
 }
 
-// ======================================
-// FIGHTER DRAW
-// ======================================
+// ==========================================
+// PIXEL CHARACTER DRAWING
+// ==========================================
 
-function drawFighter(f) {
+function drawPixelFighter(f) {
   if (f.invincible > 0 && frame % 6 < 3) return;
 
-  const x = Math.round(f.x);
-  const y = Math.round(f.y);
+  const c = f.character;
 
-  ctx.fillStyle = "#00000055";
+  const moving = Math.abs(f.vx) > 0.8 && f.grounded;
+  const airborne = !f.grounded;
+
+  const walk = moving ? Math.sin(f.animation * 0.65) : 0;
+  const idle = Math.sin(f.animation * 0.08) * 1.5;
+
+  let bob = idle;
+
+  if (airborne) bob = 2;
+
+  let armAngle = 0;
+
+  if (f.attack > 0) {
+    const progress = f.attack / 18;
+    armAngle = Math.sin((1 - progress) * Math.PI);
+  }
+
+  const x = Math.round(f.x);
+  const y = Math.round(f.y + bob);
+
+  ctx.save();
+
+  // Flip according to facing.
+  ctx.translate(x + f.w / 2, 0);
+  ctx.scale(f.facing, 1);
+
+  const px = -f.w / 2;
+  const py = y;
+
+  // Shadow
+  ctx.globalAlpha = 0.35;
+  ctx.fillStyle = "#000000";
+
   ctx.beginPath();
   ctx.ellipse(
-    x + f.w / 2,
+    0,
     434,
-    24,
+    23,
     6,
-    0, 0, Math.PI * 2
+    0,
+    0,
+    Math.PI * 2
   );
+
   ctx.fill();
+  ctx.globalAlpha = 1;
 
-  rect(x + 5, y + 39, 10, 16, f.dark);
-  rect(x + 20, y + 39, 10, 16, f.dark);
+  // Back arm
+  rect(px + 2, py + 22, 9, 17, c.dark);
 
-  rect(x + 3, y + 18, 29, 25, f.color);
-  rect(x + 7, y + 22, 21, 15, f.dark);
+  // Legs
+  let leg1 = walk * 5;
+  let leg2 = -walk * 5;
 
-  rect(x + 5, y, 27, 23, f.color);
-  rect(x + 9, y + 5, 19, 10, "#ffe0b2");
+  if (airborne) {
+    leg1 = -4;
+    leg2 = 4;
+  }
 
-  const eyeX = f.facing === 1 ? x + 24 : x + 10;
-  rect(eyeX, y + 8, 4, 4, "#17172b");
+  rect(px + 5 + leg1, py + 38, 10, 16, c.dark);
+  rect(px + 20 + leg2, py + 38, 10, 16, c.dark);
 
-  rect(
-    f.facing === 1 ? x - 12 : x + 28,
-    y + 21,
-    16,
-    6,
-    f.dark
-  );
+  rect(px + 3 + leg1, py + 51, 13, 5, "#202033");
+  rect(px + 19 + leg2, py + 51, 13, 5, "#202033");
+
+  // Body
+  rect(px + 3, py + 19, 29, 24, c.color);
+  rect(px + 8, py + 23, 19, 14, c.dark);
+
+  // Character-specific details
+  if (c.id === "A") {
+    // Fighter belt
+    rect(px + 5, py + 36, 25, 4, "#f5d54a");
+    rect(px + 15, py + 35, 5, 6, "#ffffff");
+  }
+
+  if (c.id === "B") {
+    // Ranger hood
+    rect(px + 3, py + 1, 29, 8, c.dark);
+    rect(px + 2, py + 10, 5, 12, c.dark);
+    rect(px + 28, py + 10, 5, 12, c.dark);
+  }
+
+  if (c.id === "C") {
+    // Sky scarf
+    rect(px - 8, py + 19, 12, 5, c.accent);
+    rect(px - 13, py + 23, 9, 4, c.color);
+  }
+
+  // Head
+  rect(px + 5, py, 27, 23, c.color);
+  rect(px + 9, py + 5, 19, 11, c.skin);
+
+  // Hair / helmet
+  if (c.id === "A") {
+    rect(px + 5, py, 27, 6, c.dark);
+    rect(px + 7, py - 5, 7, 7, c.dark);
+    rect(px + 23, py - 4, 8, 6, c.dark);
+  }
+
+  if (c.id === "B") {
+    rect(px + 5, py, 27, 8, c.dark);
+    rect(px + 1, py + 5, 7, 13, c.dark);
+    rect(px + 27, py + 5, 7, 13, c.dark);
+  }
+
+  if (c.id === "C") {
+    rect(px + 5, py, 27, 5, "#f0eaff");
+    rect(px + 8, py - 5, 6, 8, c.accent);
+    rect(px + 23, py - 7, 6, 10, c.accent);
+  }
+
+  // Eye
+  rect(px + 23, py + 9, 4, 4, "#17172b");
+
+  // Front arm with attack animation
+  let armX = px + 27;
+  let armY = py + 22;
+
+  if (f.attack > 0) {
+    armX += armAngle * 13;
+    armY -= armAngle * 5;
+  }
+
+  rect(armX, armY, 12 + armAngle * 8, 7, c.dark);
 
   // Shield
   if (f.shield) {
-    ctx.save();
-
-    ctx.globalAlpha = 0.55;
+    ctx.globalAlpha = 0.5;
     ctx.fillStyle = "#48dfff";
     ctx.strokeStyle = "#b9f7ff";
     ctx.lineWidth = 4;
 
     ctx.beginPath();
-    ctx.ellipse(
-      x + f.w / 2,
-      y + f.h / 2,
-      32,
-      42,
-      0,
-      0,
-      Math.PI * 2
-    );
-
+    ctx.ellipse(15, py + 28, 31, 42, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
 
-    ctx.restore();
+    ctx.globalAlpha = 1;
   }
 
   // Dodge effect
   if (f.dodging > 0) {
-    ctx.save();
-    ctx.globalAlpha = 0.4;
+    ctx.globalAlpha = 0.35;
     ctx.fillStyle = "#ffffff";
 
     ctx.beginPath();
-    ctx.arc(
-      x + f.w / 2,
-      y + f.h / 2,
-      36,
-      0,
-      Math.PI * 2
-    );
-
+    ctx.arc(0, py + 27, 35, 0, Math.PI * 2);
     ctx.fill();
-    ctx.restore();
+
+    ctx.globalAlpha = 1;
   }
 
-  // Attack effect
+  // Attack effects
   if (f.attack > 0) {
-    ctx.save();
-    ctx.globalAlpha = 0.8;
+    const progress = 1 - f.attack / 18;
 
-    let ax = x + f.w / 2;
-    let ay = y + 25;
+    let ax = 42 + progress * 15;
+    let ay = py + 27;
 
     if (f.attackDirection === "up") {
-      ay -= 42;
-    } else if (f.attackDirection === "down") {
-      ay += 42;
-    } else {
-      ax += f.facing * 42;
+      ay -= 48;
     }
 
-    ctx.fillStyle =
-      f.attackType === "special"
-        ? "#ffe45c"
-        : f.attackType === "smash"
-          ? "#ff9933"
-          : "#ffffff";
+    if (f.attackDirection === "down") {
+      ay += 48;
+    }
+
+    const effectColor =
+      f.attackType === "special" ? "#ffe45c" :
+      f.attackType === "smash" ? "#ff9933" :
+      "#ffffff";
+
+    ctx.fillStyle = effectColor;
 
     ctx.beginPath();
     ctx.arc(
       ax,
       ay,
-      f.attackType === "smash" ? 24 : 17,
+      f.attackType === "smash" ? 24 : 15,
       0,
       Math.PI * 2
     );
-
     ctx.fill();
-    ctx.restore();
   }
+
+  ctx.restore();
 }
 
-// ======================================
+// ==========================================
+// CHARACTER SELECT PREVIEW
+// ==========================================
+
+function drawPreviewCharacter(character, x, y, scale = 2) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(scale, scale);
+
+  const c = character;
+
+  rect(-17, 0, 34, 23, c.color);
+  rect(-13, 5, 26, 12, c.skin);
+  rect(-17, 0, 34, 6, c.dark);
+  rect(-12, 23, 10, 22, c.dark);
+  rect(3, 23, 10, 22, c.dark);
+  rect(-17, 44, 14, 5, "#202033");
+  rect(3, 44, 14, 5, "#202033");
+
+  rect(13, 21, 13, 7, c.dark);
+  rect(10, 9, 4, 4, "#111111");
+
+  if (c.id === "B") {
+    rect(-19, 5, 5, 18, c.dark);
+    rect(14, 5, 5, 18, c.dark);
+  }
+
+  if (c.id === "C") {
+    rect(-28, 20, 12, 5, c.accent);
+    rect(-32, 25, 10, 5, c.color);
+  }
+
+  if (c.id === "A") {
+    rect(-12, 34, 24, 4, "#f5d54a");
+  }
+
+  ctx.restore();
+}
+
+// ==========================================
+// TITLE SCREEN
+// ==========================================
+
+function drawTitleScreen() {
+  drawBackground();
+
+  rect(110, 75, 740, 390, "#101026dd");
+  rect(110, 75, 740, 5, "#00e5ff");
+
+  text("WEB BRAWL", 480, 175, 68, "#00e5ff");
+  text("PIXEL FIGHTING ARENA", 480, 211, 18, "#aaaaff");
+
+  // Decorative fighters
+  drawPreviewCharacter(characters.A, 260, 255, 1.6);
+  drawPreviewCharacter(characters.B, 480, 255, 1.6);
+  drawPreviewCharacter(characters.C, 700, 255, 1.6);
+
+  const options = [
+    "START BATTLE",
+    "HOW TO PLAY",
+    "ABOUT"
+  ];
+
+  options.forEach((option, i) => {
+    const y = 360 + i * 34;
+    const selected = menuIndex === i;
+
+    if (selected) {
+      rect(330, y - 23, 300, 30, "#354c88");
+      rect(330, y - 23, 5, 30, "#00e5ff");
+    }
+
+    text(
+      (selected ? "> " : "") + option,
+      480,
+      y,
+      19,
+      selected ? "#ffffff" : "#9999bb"
+    );
+  });
+
+  text("ARROWS: SELECT     ENTER: CONFIRM", 480, 440, 13, "#aaaacc");
+}
+
+// ==========================================
+// HOW TO PLAY
+// ==========================================
+
+function drawHowTo() {
+  drawBackground();
+
+  rect(130, 65, 700, 410, "#101026ee");
+
+  text("HOW TO PLAY", 480, 115, 36, "#00e5ff");
+
+  const lines = [
+    "A / D       MOVE",
+    "W           JUMP / DOUBLE JUMP",
+    "S x2        DROP THROUGH SMALL PLATFORMS",
+    "J           NORMAL ATTACK",
+    "K           SMASH ATTACK",
+    "L           SPECIAL ATTACK",
+    "SHIFT       DODGE",
+    "U           SHIELD",
+    "R           RESTART AFTER GAME OVER"
+  ];
+
+  lines.forEach((line, i) => {
+    text(line, 480, 170 + i * 29, 17, "#ffffff");
+  });
+
+  text("PRESS ENTER OR ESC TO RETURN", 480, 440, 14, "#00e5ff");
+}
+
+// ==========================================
+// CHARACTER SELECT
+// ==========================================
+
+function drawCharacterSelect() {
+  drawBackground();
+
+  rect(45, 45, 870, 450, "#101026ee");
+
+  rect(45, 45, 870, 5, "#00e5ff");
+
+  text(
+    selectingCPU ? "CPU CHARACTER SELECT" : "PLAYER CHARACTER SELECT",
+    480,
+    100,
+    32,
+    "#00e5ff"
+  );
+
+  text(
+    selectingCPU ? "CHOOSE YOUR OPPONENT" : "CHOOSE YOUR FIGHTER",
+    480,
+    130,
+    14,
+    "#aaaacc"
+  );
+
+  const cardW = 180;
+  const gap = 24;
+  const startX = 90;
+
+  choices.forEach((id, i) => {
+    const x = startX + i * (cardW + gap);
+    const selected = selectIndex === i;
+
+    rect(
+      x,
+      170,
+      cardW,
+      235,
+      selected ? "#303b70" : "#191b38"
+    );
+
+    rect(
+      x,
+      170,
+      cardW,
+      5,
+      selected ? "#00e5ff" : "#555577"
+    );
+
+    if (id === "RANDOM") {
+      text("?", x + cardW / 2, 275, 90, "#ffe45c");
+      text("RANDOM", x + cardW / 2, 335, 20, "#ffe45c");
+      text("ANY FIGHTER", x + cardW / 2, 365, 12, "#aaaacc");
+    } else {
+      const c = characters[id];
+
+      drawPreviewCharacter(c, x + cardW / 2, 225, 1.6);
+
+      text(id + " / " + c.name, x + cardW / 2, 335, 17, c.color);
+      text(c.title, x + cardW / 2, 365, 12, "#ffffff");
+    }
+
+    if (selected) {
+      rect(x - 3, 167, cardW + 6, 241, "transparent");
+
+      ctx.strokeStyle = "#00e5ff";
+      ctx.lineWidth = 3;
+      ctx.strokeRect(x, 170, cardW, 235);
+
+      text("▼", x + cardW / 2, 430, 23, "#00e5ff");
+    }
+  });
+
+  const selectedId = choices[selectIndex];
+
+  if (selectedId !== "RANDOM") {
+    const c = characters[selectedId];
+
+    text(c.special, 480, 460, 18, "#ffe45c");
+    text(c.description, 480, 482, 13, "#ccccdd");
+  } else {
+    text("A RANDOM FIGHTER WILL BE CHOSEN", 480, 465, 15, "#ffe45c");
+  }
+
+  text("LEFT / RIGHT: SELECT     ENTER: CONFIRM     ESC: BACK", 480, 520, 12, "#aaaacc");
+}
+
+// ==========================================
 // PHYSICS
-// ======================================
+// ==========================================
 
 function updateFighter(f) {
   const previousBottom = f.y + f.h;
@@ -293,11 +660,8 @@ function updateFighter(f) {
   f.y += f.vy;
 
   f.vy += gravity;
-
   f.grounded = false;
 
-  // Check whether the fighter has passed completely
-  // through the platform they dropped from.
   if (f.dropPlatformIndex !== -1) {
     const p = platforms[f.dropPlatformIndex];
 
@@ -306,17 +670,11 @@ function updateFighter(f) {
     }
   }
 
-  // Platform collision.
-  // Only the selected small platform is ignored.
   if (f.vy >= 0) {
     for (let i = 0; i < platforms.length; i++) {
       const p = platforms[i];
 
-      if (i === f.dropPlatformIndex) {
-        continue;
-      }
-
-      const currentBottom = f.y + f.h;
+      if (i === f.dropPlatformIndex) continue;
 
       const horizontal =
         f.x + f.w > p.x &&
@@ -324,14 +682,13 @@ function updateFighter(f) {
 
       const crossed =
         previousBottom <= p.y + 2 &&
-        currentBottom >= p.y;
+        f.y + f.h >= p.y;
 
       if (horizontal && crossed) {
         f.y = p.y - f.h;
         f.vy = 0;
         f.grounded = true;
         f.jumps = 0;
-        f.platformIndex = i;
         f.airDodgeUsed = false;
         break;
       }
@@ -340,20 +697,20 @@ function updateFighter(f) {
 
   f.vx *= 0.88;
 
-  if (Math.abs(f.vx) < 0.05) {
-    f.vx = 0;
-  }
+  if (Math.abs(f.vx) < 0.05) f.vx = 0;
 
   if (f.cooldown > 0) f.cooldown--;
   if (f.attack > 0) f.attack--;
   if (f.invincible > 0) f.invincible--;
   if (f.dodgeCooldown > 0) f.dodgeCooldown--;
   if (f.dodging > 0) f.dodging--;
+
+  f.animation++;
 }
 
-// ======================================
-// JUMP / DOUBLE JUMP
-// ======================================
+// ==========================================
+// JUMP
+// ==========================================
 
 function jump(f) {
   if (gameOver || f.shield) return;
@@ -361,62 +718,130 @@ function jump(f) {
   if (f.jumps < f.maxJumps) {
     f.vy = f.jumps === 0 ? -13 : -11.5;
     f.jumps++;
-
     f.grounded = false;
   }
 }
 
-// ======================================
-// DROP THROUGH PLATFORM
-// ======================================
+// ==========================================
+// DROP THROUGH
+// ==========================================
 
 function dropThrough(f) {
   if (!f.grounded || gameOver) return;
 
   const bottom = f.y + f.h;
-
-  let standingPlatform = -1;
+  let standing = -1;
 
   for (let i = 0; i < platforms.length; i++) {
     const p = platforms[i];
 
-    const horizontal =
+    if (
       f.x + f.w > p.x &&
-      f.x < p.x + p.w;
-
-    const standing =
-      Math.abs(bottom - p.y) < 5;
-
-    if (horizontal && standing) {
-      standingPlatform = i;
+      f.x < p.x + p.w &&
+      Math.abs(bottom - p.y) < 5
+    ) {
+      standing = i;
       break;
     }
   }
 
-  // Large main platform cannot be passed through.
-  if (standingPlatform <= 0) {
-    return;
-  }
+  if (standing <= 0) return;
 
-  f.dropPlatformIndex = standingPlatform;
+  f.dropPlatformIndex = standing;
   f.y += 5;
   f.vy = 2;
   f.grounded = false;
 }
 
-// ======================================
-// DIRECTIONAL ATTACK
-// ======================================
+// ==========================================
+// PROJECTILES
+// ==========================================
 
-function getAttackDirection(attacker) {
-  if (attacker === player) {
-    if (keys["w"] || keys["arrowup"]) {
-      return "up";
+function spawnProjectile(f) {
+  projectiles.push({
+    x: f.x + f.w / 2 + f.facing * 25,
+    y: f.y + 25,
+    vx: f.facing * 9,
+    owner: f,
+    color: f.character.color,
+    life: 100,
+    radius: 12
+  });
+}
+
+function updateProjectiles() {
+  for (let i = projectiles.length - 1; i >= 0; i--) {
+    const p = projectiles[i];
+
+    p.x += p.vx;
+    p.life--;
+
+    const target = p.owner === player ? cpu : player;
+
+    const hit =
+      p.x > target.x &&
+      p.x < target.x + target.w &&
+      p.y > target.y &&
+      p.y < target.y + target.h;
+
+    if (hit && target.invincible <= 0) {
+      if (target.shield) {
+        shake = 3;
+      } else {
+        target.damage += 13;
+
+        target.vx = Math.sign(p.vx) * (5 + target.damage * 0.07);
+        target.vy = -5 - target.damage * 0.025;
+
+        target.invincible = 24;
+        target.jumps = Math.max(target.jumps, 1);
+
+        shake = 8;
+      }
+
+      projectiles.splice(i, 1);
+      continue;
     }
 
-    if (keys["s"] || keys["arrowdown"]) {
-      return "down";
+    if (
+      p.life <= 0 ||
+      p.x < -50 ||
+      p.x > W + 50
+    ) {
+      projectiles.splice(i, 1);
     }
+  }
+}
+
+function drawProjectiles() {
+  projectiles.forEach(p => {
+    ctx.save();
+
+    ctx.shadowBlur = 18;
+    ctx.shadowColor = p.color;
+    ctx.fillStyle = p.color;
+
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath();
+    ctx.arc(p.x - 3, p.y - 3, 4, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+  });
+}
+
+// ==========================================
+// ATTACK
+// ==========================================
+
+function getAttackDirection(f) {
+  if (f === player) {
+    if (keys["w"] || keys["arrowup"]) return "up";
+    if (keys["s"] || keys["arrowdown"]) return "down";
   }
 
   return "side";
@@ -435,18 +860,41 @@ function attack(attacker, defender, type) {
   attacker.attack = type === "smash" ? 18 : 12;
   attacker.attackType = type;
   attacker.attackDirection = direction;
+  attacker.attackHit = false;
 
   attacker.cooldown =
     type === "special" ? 45 :
     type === "smash" ? 32 : 22;
 
+  if (type === "special" && attacker.character.id === "B") {
+    spawnProjectile(attacker);
+    return;
+  }
+
+  let damage =
+    type === "smash" ? 18 :
+    type === "special" ? 15 : 8;
+
+  if (attacker.character.id === "A") {
+    if (type === "normal") {
+      damage *= attacker.character.normalMultiplier;
+    }
+
+    if (type === "smash") {
+      damage *= attacker.character.smashMultiplier;
+    }
+  }
+
+  if (
+    attacker.character.id === "C" &&
+    !attacker.grounded
+  ) {
+    damage *= attacker.character.airMultiplier;
+  }
+
   const range =
     type === "smash" ? 105 :
     type === "special" ? 95 : 75;
-
-  const damage =
-    type === "smash" ? 18 :
-    type === "special" ? 15 : 8;
 
   let hitX = attacker.x + attacker.w / 2;
   let hitY = attacker.y + attacker.h / 2;
@@ -466,11 +914,11 @@ function attack(attacker, defender, type) {
     hitX += attacker.facing * 48;
   }
 
-  const defenderX = defender.x + defender.w / 2;
-  const defenderY = defender.y + defender.h / 2;
+  const dx =
+    defender.x + defender.w / 2 - hitX;
 
-  const dx = defenderX - hitX;
-  const dy = defenderY - hitY;
+  const dy =
+    defender.y + defender.h / 2 - hitY;
 
   const hit =
     Math.abs(dx) < range * 0.65 &&
@@ -483,27 +931,23 @@ function attack(attacker, defender, type) {
       return;
     }
 
-    defender.damage += damage;
+    defender.damage += Math.round(damage);
 
-    const power =
-      4 + defender.damage * 0.105;
+    const power = 4 + defender.damage * 0.105;
 
     defender.vx = knockX * power;
     defender.vy = knockY * power * 0.8;
 
-    defender.jumps = Math.max(
-      defender.jumps,
-      1
-    );
-
+    defender.jumps = Math.max(defender.jumps, 1);
     defender.invincible = 24;
-    shake = 10;
+
+    shake = type === "smash" ? 13 : 8;
   }
 }
 
-// ======================================
+// ==========================================
 // DODGE
-// ======================================
+// ==========================================
 
 function dodge(f) {
   if (
@@ -521,9 +965,7 @@ function dodge(f) {
   if (keys["w"] || keys["arrowup"]) dy--;
   if (keys["s"] || keys["arrowdown"]) dy++;
 
-  if (dx === 0 && dy === 0) {
-    dx = f.facing;
-  }
+  if (dx === 0 && dy === 0) dx = f.facing;
 
   const length = Math.hypot(dx, dy) || 1;
 
@@ -551,9 +993,9 @@ function dodge(f) {
   }
 }
 
-// ======================================
+// ==========================================
 // SHIELD
-// ======================================
+// ==========================================
 
 function updateShield() {
   player.shield =
@@ -563,9 +1005,9 @@ function updateShield() {
     !gameOver;
 }
 
-// ======================================
+// ==========================================
 // RESPAWN
-// ======================================
+// ==========================================
 
 function respawn(f) {
   f.stocks--;
@@ -583,10 +1025,8 @@ function respawn(f) {
 
   f.damage = 0;
   f.grounded = true;
-
   f.jumps = 0;
   f.dropPlatformIndex = -1;
-  f.platformIndex = 0;
 
   f.attack = 0;
   f.cooldown = 0;
@@ -599,9 +1039,9 @@ function respawn(f) {
   f.invincible = 100;
 }
 
-// ======================================
+// ==========================================
 // BLAST ZONE
-// ======================================
+// ==========================================
 
 function checkFall(f) {
   if (gameOver) return;
@@ -617,16 +1057,14 @@ function checkFall(f) {
   }
 }
 
-// ======================================
+// ==========================================
 // PLAYER CONTROL
-// ======================================
+// ==========================================
 
 function updatePlayer() {
   if (gameOver) return;
 
-  if (player.shield || player.dodging > 0) {
-    return;
-  }
+  if (player.shield || player.dodging > 0) return;
 
   if (keys["a"] || keys["arrowleft"]) {
     player.vx -= 0.8;
@@ -638,15 +1076,12 @@ function updatePlayer() {
     player.facing = 1;
   }
 
-  player.vx = Math.max(
-    -6,
-    Math.min(6, player.vx)
-  );
+  player.vx = Math.max(-6, Math.min(6, player.vx));
 }
 
-// ======================================
-// CPU AI + RECOVERY
-// ======================================
+// ==========================================
+// CPU AI
+// ==========================================
 
 function updateCPU() {
   if (gameOver) return;
@@ -660,8 +1095,6 @@ function updateCPU() {
 
   cpu.facing = distance >= 0 ? 1 : -1;
 
-  const center = 480;
-
   const offstage =
     cpu.x < 115 ||
     cpu.x + cpu.w > 845 ||
@@ -671,21 +1104,15 @@ function updateCPU() {
     const target =
       cpu.x < 115 ? 230 :
       cpu.x > 845 ? 730 :
-      center;
+      480;
 
-    const direction = Math.sign(
-      target - cpu.x
-    );
+    const direction = Math.sign(target - cpu.x);
 
     cpu.vx += direction * 0.9;
-
-    cpu.vx = Math.max(
-      -5,
-      Math.min(5, cpu.vx)
-    );
+    cpu.vx = Math.max(-5, Math.min(5, cpu.vx));
 
     if (
-      cpu.jumps < 2 &&
+      cpu.jumps < cpu.maxJumps &&
       (
         cpu.grounded ||
         cpu.y > 250 ||
@@ -704,149 +1131,165 @@ function updateCPU() {
 
   if (abs > 65) {
     cpu.vx += Math.sign(distance) * 0.55;
-
-    cpu.vx = Math.max(
-      -4,
-      Math.min(4, cpu.vx)
-    );
+    cpu.vx = Math.max(-4, Math.min(4, cpu.vx));
   } else if (Math.random() < 0.65) {
-    attack(
-      cpu,
-      player,
-      Math.random() < 0.3
-        ? "smash"
-        : "normal"
-    );
+    const type =
+      Math.random() < 0.3 ? "smash" :
+      cpu.character.id === "B" && Math.random() < 0.4
+        ? "special"
+        : "normal";
+
+    attack(cpu, player, type);
   }
 
-  if (
-    cpu.grounded &&
-    Math.random() < 0.025
-  ) {
+  if (cpu.grounded && Math.random() < 0.025) {
     jump(cpu);
   }
 
   cpu.aiTimer = 8;
 }
 
-// ======================================
+// ==========================================
 // HUD
-// ======================================
+// ==========================================
 
 function drawHUD() {
   rect(0, 0, W, 65, "#101026dd");
 
   ctx.textAlign = "left";
 
-  ctx.font = "bold 21px Arial";
-  ctx.fillStyle = player.color;
+  text(player.character.name, 30, 28, 21, player.color, "left");
+  text(player.damage + "%", 30, 57, 28, "#ffffff", "left");
 
-  ctx.fillText("NINJA", 30, 28);
-
-  ctx.fillStyle = "#ffffff";
-  ctx.font = "bold 28px Arial";
-
-  ctx.fillText(player.damage + "%", 30, 57);
-
-  ctx.font = "bold 15px Arial";
-
-  ctx.fillText(
+  text(
     "STOCK: " + "● ".repeat(player.stocks),
     155,
-    42
+    42,
+    15,
+    "#ffffff",
+    "left"
   );
 
   ctx.textAlign = "right";
 
-  ctx.fillStyle = cpu.color;
-  ctx.font = "bold 21px Arial";
+  text(cpu.character.name, 930, 28, 21, cpu.color, "right");
+  text(cpu.damage + "%", 930, 57, 28, "#ffffff", "right");
 
-  ctx.fillText("KNIGHT", 930, 28);
-
-  ctx.fillStyle = "#ffffff";
-  ctx.font = "bold 28px Arial";
-
-  ctx.fillText(cpu.damage + "%", 930, 57);
-
-  ctx.font = "bold 15px Arial";
-
-  ctx.fillText(
+  text(
     "STOCK: " + "● ".repeat(cpu.stocks),
     805,
-    42
+    42,
+    15,
+    "#ffffff",
+    "right"
   );
 
-  ctx.textAlign = "center";
-
-  ctx.font = "13px Arial";
-  ctx.fillStyle = "#b9caff";
-
-  ctx.fillText(
-    "SHIFT: DODGE / AIR DODGE     U: SHIELD",
-    W / 2,
-    52
+  text(
+    "SHIFT: DODGE     U: SHIELD",
+    480,
+    52,
+    13,
+    "#b9caff"
   );
 }
 
-// ======================================
+// ==========================================
 // GAME OVER
-// ======================================
+// ==========================================
 
 function drawGameOver() {
   if (!gameOver) return;
 
   rect(0, 0, W, H, "#000000aa");
 
-  ctx.textAlign = "center";
-
-  ctx.fillStyle = "#ffe45c";
-  ctx.font = "bold 48px Arial";
-
-  ctx.fillText(
+  text(
     player.stocks > 0 ? "YOU WIN!" : "CPU WINS!",
     W / 2,
-    235
+    235,
+    48,
+    "#ffe45c"
   );
 
-  ctx.fillStyle = "#ffffff";
-  ctx.font = "20px Arial";
-
-  ctx.fillText(
-    "PRESS R TO RESTART",
-    W / 2,
-    290
-  );
+  text("PRESS R TO RESTART", W / 2, 290, 20, "#ffffff");
 }
 
-// ======================================
-// RESTART
-// ======================================
+// ==========================================
+// START BATTLE
+// ==========================================
 
-function restart() {
-  Object.assign(
-    player,
-    createFighter(
-      260, "#20cfff", "#075caa", "NINJA", 1
-    )
-  );
+function startBattle() {
+  player = createFighter(260, playerCharacter, 1);
+  cpu = createFighter(680, cpuCharacter, -1);
 
-  Object.assign(
-    cpu,
-    createFighter(
-      680, "#ff5252", "#a51d42", "KNIGHT", -1
-    )
-  );
+  projectiles.length = 0;
+
+  gameOver = false;
+  gameState = "battle";
 
   for (const key in keys) {
     keys[key] = false;
   }
 
-  gameOver = false;
+  const status = document.getElementById("status");
+  if (status) status.textContent = "FIGHT!";
 }
 
-// ======================================
+// ==========================================
+// RESTART
+// ==========================================
+
+function restart() {
+  startBattle();
+}
+
+// ==========================================
+// MENU INPUT
+// ==========================================
+
+function menuConfirm() {
+  if (gameState === "title") {
+    if (menuIndex === 0) {
+      gameState = "select";
+      selectingCPU = false;
+      selectIndex = 0;
+    } else if (menuIndex === 1) {
+      gameState = "howto";
+    } else {
+      gameState = "about";
+    }
+
+    return;
+  }
+
+  if (gameState === "select") {
+    const selected = choices[selectIndex];
+
+    if (!selectingCPU) {
+      playerCharacter = chooseCharacter(selected, false);
+      selectingCPU = true;
+      selectIndex = 0;
+    } else {
+      cpuCharacter = chooseCharacter(selected, true);
+      startBattle();
+    }
+  }
+}
+
+function moveSelection(direction) {
+  if (gameState === "title") {
+    menuIndex =
+      (menuIndex + direction + 3) % 3;
+  }
+
+  if (gameState === "select") {
+    selectIndex =
+      (selectIndex + direction + choices.length) % choices.length;
+  }
+}
+
+// ==========================================
 // KEYBOARD
-// ======================================
+// ==========================================
 
 window.addEventListener("keydown", e => {
   const key = e.key.toLowerCase();
@@ -867,6 +1310,37 @@ window.addEventListener("keydown", e => {
 
   keys[key] = true;
 
+  // Menu controls
+  if (gameState !== "battle") {
+    if (key === "arrowleft" || key === "a") {
+      moveSelection(-1);
+    }
+
+    if (key === "arrowright" || key === "d") {
+      moveSelection(1);
+    }
+
+    if (key === "enter" || key === " ") {
+      menuConfirm();
+    }
+
+    if (key === "escape" || key === "backspace") {
+      if (gameState === "select") {
+        if (selectingCPU) {
+          selectingCPU = false;
+          selectIndex = 0;
+        } else {
+          gameState = "title";
+        }
+      } else {
+        gameState = "title";
+      }
+    }
+
+    return;
+  }
+
+  // Battle controls
   if (key === "w" || key === "arrowup") {
     jump(player);
   }
@@ -882,21 +1356,10 @@ window.addEventListener("keydown", e => {
     }
   }
 
-  if (key === "j") {
-    attack(player, cpu, "normal");
-  }
-
-  if (key === "k") {
-    attack(player, cpu, "smash");
-  }
-
-  if (key === "l") {
-    attack(player, cpu, "special");
-  }
-
-  if (key === "shift") {
-    dodge(player);
-  }
+  if (key === "j") attack(player, cpu, "normal");
+  if (key === "k") attack(player, cpu, "smash");
+  if (key === "l") attack(player, cpu, "special");
+  if (key === "shift") dodge(player);
 
   if (key === "r" && gameOver) {
     restart();
@@ -908,17 +1371,17 @@ window.addEventListener("keyup", e => {
 });
 
 window.addEventListener("blur", () => {
-  for (const key in keys) {
-    keys[key] = false;
-  }
+  for (const key in keys) keys[key] = false;
 });
 
-// ======================================
+// ==========================================
 // UPDATE
-// ======================================
+// ==========================================
 
 function update() {
   frame++;
+
+  if (gameState !== "battle") return;
 
   if (!gameOver) {
     updateShield();
@@ -929,6 +1392,8 @@ function update() {
     updateFighter(player);
     updateFighter(cpu);
 
+    updateProjectiles();
+
     checkFall(player);
     checkFall(cpu);
   }
@@ -938,11 +1403,49 @@ function update() {
   }
 }
 
-// ======================================
+// ==========================================
+// ABOUT
+// ==========================================
+
+function drawAbout() {
+  drawBackground();
+
+  rect(130, 85, 700, 370, "#101026ee");
+
+  text("ABOUT WEB BRAWL", 480, 160, 35, "#00e5ff");
+  text("PIXEL FIGHTING ARENA", 480, 220, 20, "#ffffff");
+  text("Ver.0.6 - CHARACTER SELECT UPDATE", 480, 270, 17, "#ffe45c");
+  text("A small browser fighting game.", 480, 325, 16, "#aaaacc");
+  text("PRESS ENTER OR ESC TO RETURN", 480, 410, 14, "#00e5ff");
+}
+
+// ==========================================
 // DRAW
-// ======================================
+// ==========================================
 
 function draw() {
+  ctx.clearRect(0, 0, W, H);
+
+  if (gameState === "title") {
+    drawTitleScreen();
+    return;
+  }
+
+  if (gameState === "select") {
+    drawCharacterSelect();
+    return;
+  }
+
+  if (gameState === "howto") {
+    drawHowTo();
+    return;
+  }
+
+  if (gameState === "about") {
+    drawAbout();
+    return;
+  }
+
   ctx.save();
 
   if (shake > 0.5) {
@@ -953,17 +1456,20 @@ function draw() {
   }
 
   drawBackground();
-  drawFighter(player);
-  drawFighter(cpu);
+  drawProjectiles();
+
+  drawPixelFighter(player);
+  drawPixelFighter(cpu);
+
   drawHUD();
   drawGameOver();
 
   ctx.restore();
 }
 
-// ======================================
+// ==========================================
 // MAIN LOOP
-// ======================================
+// ==========================================
 
 function loop() {
   update();
@@ -974,4 +1480,7 @@ function loop() {
 
 loop();
 
-console.log("WEB BRAWL Ver.0.5 loaded!");
+const status = document.getElementById("status");
+if (status) status.textContent = "READY TO FIGHT!";
+
+console.log("WEB BRAWL Ver.0.6 loaded!");
