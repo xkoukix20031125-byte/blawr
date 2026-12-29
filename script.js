@@ -114,7 +114,22 @@ function setupOnlineConnection(connection) {
     console.error("Connection error:", error);
   });
 }
+function tryStartOnlineBattle() {
+  if (!onlineReady || !onlineOpponentReady) return;
 
+  if (onlineRole === "host") {
+    playerCharacter = onlineSelectedCharacter;
+    cpuCharacter = onlineOpponentCharacter;
+  } else {
+    playerCharacter = onlineOpponentCharacter;
+    cpuCharacter = onlineSelectedCharacter;
+  }
+
+  startBattle();
+
+  document.getElementById("status").textContent =
+    "ONLINE BATTLE!";
+}
 /* ==========================================
    WEB BRAWL Ver.0.7
    GRAB & THROW + IMPACT UPDATE
