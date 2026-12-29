@@ -177,7 +177,50 @@ const platforms = [
   { x: 260, y: 315, w: 145, h: 12 },
   { x: 555, y: 315, w: 145, h: 12 }
 ];
+// ======================================
+// ATTACK PLATFORM COLLISION
+// ======================================
 
+function segmentIntersectsRect(x1, y1, x2, y2, r) {
+  let t0 = 0;
+  let t1 = 1;
+
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+
+  function clip(p, q) {
+    if (p === 0) return q >= 0;
+
+    const t = q / p;
+
+    if (p < 0) {
+      if (t > t1) return false;
+      if (t > t0) t0 = t;
+    } else {
+      if (t < t0) return false;
+      if (t < t1) t1 = t;
+    }
+
+    return true;
+  }
+
+  return (
+    clip(-dx, x1 - r.x) &&
+    clip(dx, r.x + r.w - x1) &&
+    clip(-dy, y1 - r.y) &&
+    clip(dy, r.y + r.h - y1)
+  );
+}
+
+function isAttackBlocked(x1, y1, x2, y2) {
+  for (const p of platforms) {
+    if (segmentIntersectsRect(x1, y1, x2, y2, p)) {
+      return true;
+    }
+  }
+
+  return false;
+}
 // ==========================================
 // CHARACTER DATA
 // ==========================================
