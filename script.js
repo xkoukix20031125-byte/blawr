@@ -1,12 +1,11 @@
 
 /* ======================================
-   WEB BRAWL Ver.0.3
-   ADVANCED MOVEMENT
-   - DOUBLE JUMP
-   - DROP THROUGH
-   - CPU RECOVERY
-   - SLOWER GRAVITY
-   - DIRECTIONAL ATTACK
+   WEB BRAWL Ver.0.4
+   DEFENSE UPDATE
+   - GROUND DODGE
+   - AIR DODGE
+   - SHIELD
+   - FIXED DROP THROUGH
    ====================================== */
 
 const canvas = document.getElementById("game");
@@ -23,6 +22,7 @@ let frame = 0;
 let shake = 0;
 
 const keys = {};
+
 const platforms = [
   { x: 105, y: 430, w: 750, h: 25 },
   { x: 260, y: 315, w: 145, h: 12 },
@@ -52,12 +52,12 @@ function createFighter(x, color, dark, name, facing) {
     stocks: 3,
 
     grounded: true,
-
     jumps: 0,
     maxJumps: 2,
 
     dropTimer: 0,
     lastDown: 0,
+    platformIndex: 0,
 
     attack: 0,
     attackType: "",
@@ -65,6 +65,13 @@ function createFighter(x, color, dark, name, facing) {
     cooldown: 0,
 
     invincible: 0,
+
+    // DEFENSE
+    dodgeCooldown: 0,
+    airDodgeUsed: false,
+    dodging: 0,
+    shield: false,
+
     aiTimer: 0
   };
 }
@@ -78,7 +85,7 @@ const cpu = createFighter(
 );
 
 // ======================================
-// DRAW
+// DRAW HELPERS
 // ======================================
 
 function rect(x, y, w, h, color) {
@@ -90,6 +97,10 @@ function rect(x, y, w, h, color) {
     h
   );
 }
+
+// ======================================
+// BACKGROUND
+// ======================================
 
 function drawBackground() {
   const gradient = ctx.createLinearGradient(0, 0, 0, H);
@@ -143,12 +154,17 @@ function drawBackground() {
   });
 }
 
+// ======================================
+// FIGHTER DRAW
+// ======================================
+
 function drawFighter(f) {
   if (f.invincible > 0 && frame % 6 < 3) return;
 
   const x = Math.round(f.x);
   const y = Math.round(f.y);
 
+  // Shadow
   ctx.fillStyle = "#00000055";
   ctx.beginPath();
   ctx.ellipse(
@@ -160,6 +176,7 @@ function drawFighter(f) {
   );
   ctx.fill();
 
+  // Body
   rect(x + 5, y + 39, 10, 16, f.dark);
   rect(x + 20, y + 39, 10, 16, f.dark);
 
@@ -180,7 +197,52 @@ function drawFighter(f) {
     f.dark
   );
 
-  // Directional attack effect
+  // Shield
+  if (f.shield) {
+    ctx.save();
+
+    ctx.globalAlpha = 0.55;
+    ctx.fillStyle = "#48dfff";
+    ctx.strokeStyle = "#b9f7ff";
+    ctx.lineWidth = 4;
+
+    ctx.beginPath();
+    ctx.ellipse(
+      x + f.w / 2,
+      y + f.h / 2,
+      32,
+      42,
+      0,
+      0,
+      Math.PI * 2
+    );
+
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
+  // Dodge effect
+  if (f.dodging > 0) {
+    ctx.save();
+    ctx.globalAlpha = 0.4;
+    ctx.fillStyle = "#ffffff";
+
+    ctx.beginPath();
+    ctx.arc(
+      x + f.w / 2,
+      y + f.h / 2,
+      36,
+      0,
+      Math.PI * 2
+    );
+
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // Attack effect
   if (f.attack > 0) {
     ctx.save();
     ctx.globalAlpha = 0.8;
@@ -211,8 +273,8 @@ function drawFighter(f) {
       0,
       Math.PI * 2
     );
-    ctx.fill();
 
+    ctx.fill();
     ctx.restore();
   }
 }
@@ -237,7 +299,8 @@ function updateFighter(f) {
 
   // Platform collision
   if (f.vy >= 0 && f.dropTimer <= 0) {
-    for (const p of platforms) {
+    for (let i = 0; i < platforms.length; i++) {
+      const p = platforms[i];
       const currentBottom = f.y + f.h;
 
       const horizontal =
@@ -253,6 +316,8 @@ function updateFighter(f) {
         f.vy = 0;
         f.grounded = true;
         f.jumps = 0;
+        f.platformIndex = i;
+        f.airDodgeUsed = false;
         break;
       }
     }
@@ -267,6 +332,8 @@ function updateFighter(f) {
   if (f.cooldown > 0) f.cooldown--;
   if (f.attack > 0) f.attack--;
   if (f.invincible > 0) f.invincible--;
+  if (f.dodgeCooldown > 0) f.dodgeCooldown--;
+  if (f.dodging > 0) f.dodging--;
 }
 
 // ======================================
@@ -274,7 +341,7 @@ function updateFighter(f) {
 // ======================================
 
 function jump(f) {
-  if (gameOver) return;
+  if (gameOver || f.shield) return;
 
   if (f.jumps < f.maxJumps) {
     f.vy = f.jumps === 0 ? -13 : -11.5;
@@ -291,6 +358,10 @@ function jump(f) {
 function dropThrough(f) {
   if (!f.grounded || gameOver) return;
 
+  // Platform 0 is the large main floor.
+  // It cannot be dropped through.
+  if (f.platformIndex === 0) return;
+
   f.dropTimer = 22;
   f.y += 5;
   f.vy = 2;
@@ -302,22 +373,29 @@ function dropThrough(f) {
 // DIRECTIONAL ATTACK
 // ======================================
 
-function getAttackDirection() {
-  if (keys["w"] || keys["arrowup"]) {
-    return "up";
-  }
+function getAttackDirection(attacker) {
+  if (attacker === player) {
+    if (keys["w"] || keys["arrowup"]) {
+      return "up";
+    }
 
-  if (keys["s"] || keys["arrowdown"]) {
-    return "down";
+    if (keys["s"] || keys["arrowdown"]) {
+      return "down";
+    }
   }
 
   return "side";
 }
 
 function attack(attacker, defender, type) {
-  if (attacker.cooldown > 0 || gameOver) return;
+  if (
+    attacker.cooldown > 0 ||
+    attacker.shield ||
+    attacker.dodging > 0 ||
+    gameOver
+  ) return;
 
-  const direction = getAttackDirection();
+  const direction = getAttackDirection(attacker);
 
   attacker.attack = type === "smash" ? 18 : 12;
   attacker.attackType = type;
@@ -364,16 +442,21 @@ function attack(attacker, defender, type) {
     Math.abs(dy) < range * 0.65;
 
   if (hit && defender.invincible <= 0) {
+
+    // Shield blocks attacks
+    if (defender.shield) {
+      attacker.vx -= attacker.facing * 2;
+      shake = 3;
+      return;
+    }
+
     defender.damage += damage;
 
     const power =
       4 + defender.damage * 0.105;
 
-    defender.vx =
-      knockX * power;
-
-    defender.vy =
-      knockY * power * 0.8;
+    defender.vx = knockX * power;
+    defender.vy = knockY * power * 0.8;
 
     defender.jumps = Math.max(
       defender.jumps,
@@ -383,6 +466,71 @@ function attack(attacker, defender, type) {
     defender.invincible = 24;
     shake = 10;
   }
+}
+
+// ======================================
+// DODGE
+// ======================================
+
+function dodge(f) {
+  if (
+    gameOver ||
+    f.dodgeCooldown > 0 ||
+    f.shield ||
+    f.dodging > 0
+  ) return;
+
+  let dx = 0;
+  let dy = 0;
+
+  if (keys["a"] || keys["arrowleft"]) dx--;
+  if (keys["d"] || keys["arrowright"]) dx++;
+  if (keys["w"] || keys["arrowup"]) dy--;
+  if (keys["s"] || keys["arrowdown"]) dy++;
+
+  // Default direction
+  if (dx === 0 && dy === 0) {
+    dx = f.facing;
+  }
+
+  const length = Math.hypot(dx, dy) || 1;
+
+  dx /= length;
+  dy /= length;
+
+  if (f.grounded) {
+    // Ground dodge
+    f.vx = dx * 10;
+    f.vy = 0;
+
+    f.dodging = 15;
+    f.invincible = 15;
+    f.dodgeCooldown = 38;
+  } else {
+    // One air dodge per airtime
+    if (f.airDodgeUsed) return;
+
+    f.vx = dx * 8;
+    f.vy = dy * 8;
+
+    f.dodging = 18;
+    f.invincible = 18;
+    f.dodgeCooldown = 30;
+
+    f.airDodgeUsed = true;
+  }
+}
+
+// ======================================
+// SHIELD
+// ======================================
+
+function updateShield() {
+  player.shield =
+    !!keys["u"] &&
+    player.dodging <= 0 &&
+    player.attack <= 0 &&
+    !gameOver;
 }
 
 // ======================================
@@ -408,9 +556,15 @@ function respawn(f) {
 
   f.jumps = 0;
   f.dropTimer = 0;
+  f.platformIndex = 0;
 
   f.attack = 0;
   f.cooldown = 0;
+
+  f.dodging = 0;
+  f.dodgeCooldown = 0;
+  f.airDodgeUsed = false;
+  f.shield = false;
 
   f.invincible = 100;
 }
@@ -439,6 +593,10 @@ function checkFall(f) {
 
 function updatePlayer() {
   if (gameOver) return;
+
+  if (player.shield || player.dodging > 0) {
+    return;
+  }
 
   if (keys["a"] || keys["arrowleft"]) {
     player.vx -= 0.8;
@@ -479,7 +637,6 @@ function updateCPU() {
     cpu.x + cpu.w > 845 ||
     cpu.y > 390;
 
-  // Recovery mode
   if (offstage) {
     const target =
       cpu.x < 115 ? 230 :
@@ -497,7 +654,6 @@ function updateCPU() {
       Math.min(5, cpu.vx)
     );
 
-    // Jump repeatedly to recover
     if (
       cpu.jumps < 2 &&
       (
@@ -514,7 +670,6 @@ function updateCPU() {
     return;
   }
 
-  // Normal AI
   const abs = Math.abs(distance);
 
   if (abs > 65) {
@@ -592,6 +747,16 @@ function drawHUD() {
   );
 
   ctx.textAlign = "center";
+
+  // Control hint
+  ctx.font = "13px Arial";
+  ctx.fillStyle = "#b9caff";
+
+  ctx.fillText(
+    "SHIFT: DODGE / AIR DODGE     U: SHIELD",
+    W / 2,
+    52
+  );
 }
 
 // ======================================
@@ -643,6 +808,10 @@ function restart() {
     )
   );
 
+  for (const key in keys) {
+    keys[key] = false;
+  }
+
   gameOver = false;
 }
 
@@ -654,8 +823,13 @@ window.addEventListener("keydown", e => {
   const key = e.key.toLowerCase();
 
   if (
-    [" ", "arrowleft", "arrowright",
-     "arrowup", "arrowdown"].includes(key)
+    [
+      " ",
+      "arrowleft",
+      "arrowright",
+      "arrowup",
+      "arrowdown"
+    ].includes(key)
   ) {
     e.preventDefault();
   }
@@ -691,6 +865,10 @@ window.addEventListener("keydown", e => {
     attack(player, cpu, "special");
   }
 
+  if (key === "shift") {
+    dodge(player);
+  }
+
   if (key === "r" && gameOver) {
     restart();
   }
@@ -714,6 +892,8 @@ function update() {
   frame++;
 
   if (!gameOver) {
+    updateShield();
+
     updatePlayer();
     updateCPU();
 
@@ -765,4 +945,4 @@ function loop() {
 
 loop();
 
-console.log("WEB BRAWL Ver.0.3 loaded!");
+console.log("WEB BRAWL Ver.0.4 loaded!");
