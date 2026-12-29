@@ -1,20 +1,16 @@
 
 /* ==========================================
-   WEB BRAWL Ver.0.6
-   CHARACTER SELECT + PIXEL ANIMATION
+   WEB BRAWL Ver.0.7
+   GRAB & THROW + IMPACT UPDATE
 
-   A: FIGHTER  - Close range
-   B: RANGER   - Projectile special
-   C: SKY      - Triple jump
-   ?: RANDOM
+   H: GRAB / THROW
+   J: NORMAL ATTACK
+   K: SMASH
+   L: SPECIAL
 
-   Controls:
    A / D       MOVE
    W           JUMP
    S           DROP THROUGH PLATFORM
-   J           ATTACK
-   K           SMASH
-   L           SPECIAL
    SHIFT       DODGE
    U           SHIELD
    R           RESTART
@@ -30,6 +26,7 @@ const floorY = 430;
 
 let frame = 0;
 let shake = 0;
+let hitStop = 0;
 let gameOver = false;
 let gameState = "title";
 
@@ -39,6 +36,10 @@ let selectingCPU = false;
 
 const keys = {};
 const projectiles = [];
+const particles = [];
+const effects = [];
+
+let audioContext = null;
 
 const platforms = [
   { x: 105, y: 430, w: 750, h: 25 },
@@ -105,13 +106,105 @@ const choices = ["A", "B", "C", "RANDOM"];
 let playerCharacter = characters.A;
 let cpuCharacter = characters.B;
 
-function chooseCharacter(id, opponent) {
+function chooseCharacter(id) {
   if (id === "RANDOM") {
     const available = ["A", "B", "C"];
     id = available[Math.floor(Math.random() * available.length)];
   }
 
   return characters[id];
+}
+
+function randomCharacter() {
+  const ids = ["A", "B", "C"];
+  return characters[ids[Math.floor(Math.random() * 3)]];
+}
+
+// ==========================================
+// AUDIO
+// ==========================================
+
+function playSound(type) {
+  try {
+    if (!audioContext) {
+      const AudioContextClass =
+        window.AudioContext || window.webkitAudioContext;
+
+      if (!AudioContextClass) return;
+
+      audioContext = new AudioContextClass();
+    }
+
+    if (audioContext.state === "suspended") {
+      audioContext.resume();
+    }
+
+    const now = audioContext.currentTime;
+
+    const oscillator = audioContext.createOscillator();
+    const gain = audioContext.createGain();
+
+    oscillator.connect(gain);
+    gain.connect(audioContext.destination);
+
+    let frequency = 180;
+    let duration = 0.09;
+    let volume = 0.12;
+    let wave = "square";
+
+    if (type === "normal") {
+      frequency = 220;
+      duration = 0.07;
+    }
+
+    if (type === "smash") {
+      frequency = 85;
+      duration = 0.22;
+      volume = 0.2;
+      wave = "sawtooth";
+    }
+
+    if (type === "special") {
+      frequency = 520;
+      duration = 0.18;
+      volume = 0.13;
+      wave = "triangle";
+    }
+
+    if (type === "grab") {
+      frequency = 330;
+      duration = 0.1;
+      wave = "triangle";
+    }
+
+    if (type === "throw") {
+      frequency = 130;
+      duration = 0.2;
+      volume = 0.18;
+      wave = "sawtooth";
+    }
+
+    oscillator.type = wave;
+    oscillator.frequency.setValueAtTime(frequency, now);
+
+    if (type === "smash" || type === "throw") {
+      oscillator.frequency.exponentialRampToValueAtTime(
+        45,
+        now + duration
+      );
+    }
+
+    gain.gain.setValueAtTime(volume, now);
+    gain.gain.exponentialRampToValueAtTime(
+      0.001,
+      now + duration
+    );
+
+    oscillator.start(now);
+    oscillator.stop(now + duration);
+  } catch (error) {
+    // Audio is optional. Gameplay continues without it.
+  }
 }
 
 // ==========================================
@@ -157,6 +250,11 @@ function createFighter(x, character, facing) {
     dodging: 0,
     shield: false,
 
+    // Grab system
+    grabbingTarget: null,
+    grabbedBy: null,
+    grabTimer: 0,
+
     animation: 0,
     previousX: x,
     aiTimer: 0
@@ -187,9 +285,143 @@ function text(str, x, y, size, color, align = "center") {
   ctx.fillText(str, x, y);
 }
 
-function randomCharacter() {
-  const ids = ["A", "B", "C"];
-  return characters[ids[Math.floor(Math.random() * 3)]];
+function clamp(value, min, max) {
+  return Math.max(min, Math.min(max, value));
+}
+
+function getCenter(f) {
+  return {
+    x: f.x + f.w / 2,
+    y: f.y + f.h / 2
+  };
+}
+
+function otherFighter(f) {
+  return f === player ? cpu : player;
+}
+
+// ==========================================
+// PARTICLES & EFFECTS
+// ==========================================
+
+function spawnParticles(x, y, color, amount, power = 5) {
+  for (let i = 0; i < amount; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const speed = 1 + Math.random() * power;
+
+    particles.push({
+      x,
+      y,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed,
+      life: 12 + Math.random() * 15,
+      maxLife: 27,
+      size: 2 + Math.random() * 5,
+      color
+    });
+  }
+}
+
+function spawnImpact(x, y, type, color) {
+  const smash = type === "smash";
+  const special = type === "special";
+
+  effects.push({
+    x,
+    y,
+    type,
+    color: special ? color : smash ? "#ff9d32" : "#ffffff",
+    life: smash ? 20 : 12,
+    maxLife: smash ? 20 : 12,
+    size: smash ? 55 : 25
+  });
+
+  spawnParticles(
+    x,
+    y,
+    special ? color : smash ? "#ffb13b" : "#ffffff",
+    smash ? 22 : 10,
+    smash ? 8 : 5
+  );
+
+  shake = Math.max(shake, smash ? 17 : special ? 10 : 6);
+  hitStop = Math.max(hitStop, smash ? 7 : 3);
+
+  playSound(type);
+}
+
+function updateEffects() {
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+
+    p.x += p.vx;
+    p.y += p.vy;
+    p.vy += 0.12;
+    p.vx *= 0.97;
+    p.life--;
+
+    if (p.life <= 0) {
+      particles.splice(i, 1);
+    }
+  }
+
+  for (let i = effects.length - 1; i >= 0; i--) {
+    effects[i].life--;
+
+    if (effects[i].life <= 0) {
+      effects.splice(i, 1);
+    }
+  }
+}
+
+function drawEffects() {
+  particles.forEach(p => {
+    ctx.globalAlpha = clamp(p.life / p.maxLife, 0, 1);
+    rect(p.x, p.y, p.size, p.size, p.color);
+  });
+
+  ctx.globalAlpha = 1;
+
+  effects.forEach(e => {
+    const progress = 1 - e.life / e.maxLife;
+
+    ctx.save();
+    ctx.globalAlpha = 1 - progress;
+    ctx.strokeStyle = e.color;
+    ctx.lineWidth = e.type === "smash" ? 7 : 4;
+
+    ctx.beginPath();
+    ctx.arc(
+      e.x,
+      e.y,
+      e.size * (0.35 + progress),
+      0,
+      Math.PI * 2
+    );
+    ctx.stroke();
+
+    // Slash lines
+    if (e.type !== "throw") {
+      ctx.lineWidth = e.type === "smash" ? 5 : 3;
+
+      for (let i = 0; i < 4; i++) {
+        const angle = i * Math.PI / 2 + progress;
+
+        ctx.beginPath();
+        ctx.moveTo(
+          e.x + Math.cos(angle) * 8,
+          e.y + Math.sin(angle) * 8
+        );
+        ctx.lineTo(
+          e.x + Math.cos(angle) * e.size,
+          e.y + Math.sin(angle) * e.size
+        );
+        ctx.stroke();
+      }
+    }
+
+    ctx.restore();
+  });
 }
 
 // ==========================================
@@ -266,6 +498,7 @@ function drawPixelFighter(f) {
   let bob = idle;
 
   if (airborne) bob = 2;
+  if (f.grabbedBy) bob = 0;
 
   let armAngle = 0;
 
@@ -279,7 +512,6 @@ function drawPixelFighter(f) {
 
   ctx.save();
 
-  // Flip according to facing.
   ctx.translate(x + f.w / 2, 0);
   ctx.scale(f.facing, 1);
 
@@ -291,16 +523,7 @@ function drawPixelFighter(f) {
   ctx.fillStyle = "#000000";
 
   ctx.beginPath();
-  ctx.ellipse(
-    0,
-    434,
-    23,
-    6,
-    0,
-    0,
-    Math.PI * 2
-  );
-
+  ctx.ellipse(0, 434, 23, 6, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.globalAlpha = 1;
 
@@ -316,6 +539,11 @@ function drawPixelFighter(f) {
     leg2 = 4;
   }
 
+  if (f.grabbedBy) {
+    leg1 = -3;
+    leg2 = 3;
+  }
+
   rect(px + 5 + leg1, py + 38, 10, 16, c.dark);
   rect(px + 20 + leg2, py + 38, 10, 16, c.dark);
 
@@ -326,22 +554,18 @@ function drawPixelFighter(f) {
   rect(px + 3, py + 19, 29, 24, c.color);
   rect(px + 8, py + 23, 19, 14, c.dark);
 
-  // Character-specific details
   if (c.id === "A") {
-    // Fighter belt
     rect(px + 5, py + 36, 25, 4, "#f5d54a");
     rect(px + 15, py + 35, 5, 6, "#ffffff");
   }
 
   if (c.id === "B") {
-    // Ranger hood
     rect(px + 3, py + 1, 29, 8, c.dark);
     rect(px + 2, py + 10, 5, 12, c.dark);
     rect(px + 28, py + 10, 5, 12, c.dark);
   }
 
   if (c.id === "C") {
-    // Sky scarf
     rect(px - 8, py + 19, 12, 5, c.accent);
     rect(px - 13, py + 23, 9, 4, c.color);
   }
@@ -350,7 +574,6 @@ function drawPixelFighter(f) {
   rect(px + 5, py, 27, 23, c.color);
   rect(px + 9, py + 5, 19, 11, c.skin);
 
-  // Hair / helmet
   if (c.id === "A") {
     rect(px + 5, py, 27, 6, c.dark);
     rect(px + 7, py - 5, 7, 7, c.dark);
@@ -372,13 +595,17 @@ function drawPixelFighter(f) {
   // Eye
   rect(px + 23, py + 9, 4, 4, "#17172b");
 
-  // Front arm with attack animation
+  // Front arm
   let armX = px + 27;
   let armY = py + 22;
 
   if (f.attack > 0) {
     armX += armAngle * 13;
     armY -= armAngle * 5;
+  }
+
+  if (f.grabbingTarget) {
+    armX += 10;
   }
 
   rect(armX, armY, 12 + armAngle * 8, 7, c.dark);
@@ -410,6 +637,13 @@ function drawPixelFighter(f) {
     ctx.globalAlpha = 1;
   }
 
+  // Grabbed effect
+  if (f.grabbedBy) {
+    ctx.strokeStyle = "#ffe45c";
+    ctx.lineWidth = 3;
+    ctx.strokeRect(px - 5, py - 7, 44, 65);
+  }
+
   // Attack effects
   if (f.attack > 0) {
     const progress = 1 - f.attack / 18;
@@ -417,30 +651,26 @@ function drawPixelFighter(f) {
     let ax = 42 + progress * 15;
     let ay = py + 27;
 
-    if (f.attackDirection === "up") {
-      ay -= 48;
-    }
-
-    if (f.attackDirection === "down") {
-      ay += 48;
-    }
+    if (f.attackDirection === "up") ay -= 48;
+    if (f.attackDirection === "down") ay += 48;
 
     const effectColor =
-      f.attackType === "special" ? "#ffe45c" :
+      f.attackType === "special" ? c.accent :
       f.attackType === "smash" ? "#ff9933" :
       "#ffffff";
 
-    ctx.fillStyle = effectColor;
+    ctx.strokeStyle = effectColor;
+    ctx.lineWidth = f.attackType === "smash" ? 7 : 4;
 
     ctx.beginPath();
     ctx.arc(
       ax,
       ay,
-      f.attackType === "smash" ? 24 : 15,
-      0,
-      Math.PI * 2
+      f.attackType === "smash" ? 25 : 17,
+      -1.1,
+      1.1
     );
-    ctx.fill();
+    ctx.stroke();
   }
 
   ctx.restore();
@@ -498,7 +728,6 @@ function drawTitleScreen() {
   text("WEB BRAWL", 480, 175, 68, "#00e5ff");
   text("PIXEL FIGHTING ARENA", 480, 211, 18, "#aaaaff");
 
-  // Decorative fighters
   drawPreviewCharacter(characters.A, 260, 255, 1.6);
   drawPreviewCharacter(characters.B, 480, 255, 1.6);
   drawPreviewCharacter(characters.C, 700, 255, 1.6);
@@ -537,9 +766,9 @@ function drawTitleScreen() {
 function drawHowTo() {
   drawBackground();
 
-  rect(130, 65, 700, 410, "#101026ee");
+  rect(130, 45, 700, 450, "#101026ee");
 
-  text("HOW TO PLAY", 480, 115, 36, "#00e5ff");
+  text("HOW TO PLAY", 480, 92, 34, "#00e5ff");
 
   const lines = [
     "A / D       MOVE",
@@ -548,16 +777,17 @@ function drawHowTo() {
     "J           NORMAL ATTACK",
     "K           SMASH ATTACK",
     "L           SPECIAL ATTACK",
+    "H           GRAB / THROW",
     "SHIFT       DODGE",
     "U           SHIELD",
     "R           RESTART AFTER GAME OVER"
   ];
 
   lines.forEach((line, i) => {
-    text(line, 480, 170 + i * 29, 17, "#ffffff");
+    text(line, 480, 140 + i * 29, 16, "#ffffff");
   });
 
-  text("PRESS ENTER OR ESC TO RETURN", 480, 440, 14, "#00e5ff");
+  text("PRESS ENTER OR ESC TO RETURN", 480, 470, 14, "#00e5ff");
 }
 
 // ==========================================
@@ -568,7 +798,6 @@ function drawCharacterSelect() {
   drawBackground();
 
   rect(45, 45, 870, 450, "#101026ee");
-
   rect(45, 45, 870, 5, "#00e5ff");
 
   text(
@@ -625,8 +854,6 @@ function drawCharacterSelect() {
     }
 
     if (selected) {
-      rect(x - 3, 167, cardW + 6, 241, "transparent");
-
       ctx.strokeStyle = "#00e5ff";
       ctx.lineWidth = 3;
       ctx.strokeRect(x, 170, cardW, 235);
@@ -650,10 +877,79 @@ function drawCharacterSelect() {
 }
 
 // ==========================================
+// DAMAGE & KNOCKBACK
+// ==========================================
+
+function applyHit(attacker, defender, damage, direction, type) {
+  if (
+    defender.invincible > 0 ||
+    defender.grabbedBy ||
+    defender === attacker
+  ) return false;
+
+  if (defender.shield) {
+    attacker.vx -= attacker.facing * 2;
+    spawnParticles(
+      defender.x + defender.w / 2,
+      defender.y + defender.h / 2,
+      "#64eaff",
+      8,
+      3
+    );
+
+    shake = Math.max(shake, 3);
+    playSound("normal");
+    return false;
+  }
+
+  defender.damage += Math.round(damage);
+
+  // Knockback scales smoothly with accumulated damage.
+  const power = 4 + defender.damage * 0.105;
+
+  let dx = attacker.facing;
+  let dy = -0.5;
+
+  if (direction === "up") {
+    dx = attacker.facing * 0.25;
+    dy = -1;
+  }
+
+  if (direction === "down") {
+    dx = attacker.facing * 0.25;
+    dy = 1;
+  }
+
+  defender.vx = dx * power;
+  defender.vy = dy * power * 0.8;
+
+  defender.jumps = Math.max(defender.jumps, 1);
+  defender.invincible = 24;
+
+  const center = getCenter(defender);
+
+  spawnImpact(
+    center.x,
+    center.y,
+    type,
+    attacker.character.color
+  );
+
+  return true;
+}
+
+// ==========================================
 // PHYSICS
 // ==========================================
 
 function updateFighter(f) {
+  if (f.grabbedBy) {
+    f.vx = 0;
+    f.vy = 0;
+    f.animation++;
+    return;
+  }
+
   const previousBottom = f.y + f.h;
 
   f.x += f.vx;
@@ -713,7 +1009,12 @@ function updateFighter(f) {
 // ==========================================
 
 function jump(f) {
-  if (gameOver || f.shield) return;
+  if (
+    gameOver ||
+    f.shield ||
+    f.grabbedBy ||
+    f.grabbingTarget
+  ) return;
 
   if (f.jumps < f.maxJumps) {
     f.vy = f.jumps === 0 ? -13 : -11.5;
@@ -727,7 +1028,11 @@ function jump(f) {
 // ==========================================
 
 function dropThrough(f) {
-  if (!f.grounded || gameOver) return;
+  if (
+    !f.grounded ||
+    gameOver ||
+    f.grabbedBy
+  ) return;
 
   const bottom = f.y + f.h;
   let standing = -1;
@@ -751,6 +1056,167 @@ function dropThrough(f) {
   f.y += 5;
   f.vy = 2;
   f.grounded = false;
+}
+
+// ==========================================
+// GRAB & THROW
+// ==========================================
+
+function grab(attacker, defender) {
+  if (
+    gameOver ||
+    attacker.cooldown > 0 ||
+    attacker.grabbedBy ||
+    attacker.grabbingTarget ||
+    attacker.dodging > 0 ||
+    attacker.shield ||
+    defender.grabbedBy ||
+    defender.grabbingTarget ||
+    defender.invincible > 0
+  ) return;
+
+  const dx =
+    defender.x + defender.w / 2 -
+    (attacker.x + attacker.w / 2);
+
+  const dy =
+    defender.y + defender.h / 2 -
+    (attacker.y + attacker.h / 2);
+
+  if (
+    Math.abs(dx) > 58 ||
+    Math.abs(dy) > 65 ||
+    Math.sign(dx) !== attacker.facing
+  ) {
+    return;
+  }
+
+  if (defender.shield) {
+    spawnParticles(
+      defender.x + defender.w / 2,
+      defender.y + defender.h / 2,
+      "#64eaff",
+      8,
+      3
+    );
+    playSound("normal");
+    return;
+  }
+
+  attacker.grabbingTarget = defender;
+  defender.grabbedBy = attacker;
+
+  attacker.grabTimer = 0;
+  attacker.cooldown = 12;
+
+  attacker.vx = 0;
+  defender.vx = 0;
+  defender.vy = 0;
+
+  playSound("grab");
+
+  spawnParticles(
+    defender.x + defender.w / 2,
+    defender.y + defender.h / 2,
+    "#ffe45c",
+    10,
+    3
+  );
+}
+
+function getThrowDirection(attacker) {
+  let dx = 0;
+  let dy = 0;
+
+  if (attacker === player) {
+    if (keys["a"] || keys["arrowleft"]) dx = -1;
+    if (keys["d"] || keys["arrowright"]) dx = 1;
+    if (keys["w"] || keys["arrowup"]) dy = -1;
+    if (keys["s"] || keys["arrowdown"]) dy = 1;
+  }
+
+  if (attacker === cpu) {
+    const target = player;
+    dx = Math.sign(target.x - attacker.x);
+    dy = Math.random() < 0.3 ? -1 : 0;
+  }
+
+  if (dx === 0 && dy === 0) {
+    dx = attacker.facing;
+  }
+
+  const length = Math.hypot(dx, dy) || 1;
+
+  return {
+    x: dx / length,
+    y: dy / length
+  };
+}
+
+function throwTarget(attacker) {
+  const target = attacker.grabbingTarget;
+
+  if (!target) return;
+
+  const direction = getThrowDirection(attacker);
+
+  target.grabbedBy = null;
+  attacker.grabbingTarget = null;
+
+  const throwDamage = 12;
+  target.damage += throwDamage;
+
+  const power = 8 + target.damage * 0.12;
+
+  target.vx = direction.x * power;
+  target.vy = direction.y * power - 2;
+
+  target.invincible = 25;
+  target.jumps = Math.max(target.jumps, 1);
+
+  attacker.cooldown = 30;
+
+  spawnImpact(
+    target.x + target.w / 2,
+    target.y + target.h / 2,
+    "throw",
+    "#ffe45c"
+  );
+
+  spawnParticles(
+    target.x + target.w / 2,
+    target.y + target.h / 2,
+    "#ffe45c",
+    20,
+    7
+  );
+
+  playSound("throw");
+}
+
+function updateGrab(f) {
+  if (!f.grabbingTarget) return;
+
+  const target = f.grabbingTarget;
+
+  if (target.stocks <= 0 || gameOver) {
+    target.grabbedBy = null;
+    f.grabbingTarget = null;
+    return;
+  }
+
+  f.grabTimer++;
+
+  // Keep the target beside the grabber.
+  target.x = f.x + (f.facing > 0 ? 30 : -30);
+  target.y = f.y + 5;
+
+  target.vx = 0;
+  target.vy = 0;
+
+  if (f.grabTimer > 55) {
+    throwTarget(f);
+  }
 }
 
 // ==========================================
@@ -785,29 +1251,12 @@ function updateProjectiles() {
       p.y < target.y + target.h;
 
     if (hit && target.invincible <= 0) {
-      if (target.shield) {
-        shake = 3;
-      } else {
-        target.damage += 13;
-
-        target.vx = Math.sign(p.vx) * (5 + target.damage * 0.07);
-        target.vy = -5 - target.damage * 0.025;
-
-        target.invincible = 24;
-        target.jumps = Math.max(target.jumps, 1);
-
-        shake = 8;
-      }
-
+      applyHit(p.owner, target, 13, "side", "special");
       projectiles.splice(i, 1);
       continue;
     }
 
-    if (
-      p.life <= 0 ||
-      p.x < -50 ||
-      p.x > W + 50
-    ) {
+    if (p.life <= 0 || p.x < -50 || p.x > W + 50) {
       projectiles.splice(i, 1);
     }
   }
@@ -852,6 +1301,8 @@ function attack(attacker, defender, type) {
     attacker.cooldown > 0 ||
     attacker.shield ||
     attacker.dodging > 0 ||
+    attacker.grabbedBy ||
+    attacker.grabbingTarget ||
     gameOver
   ) return;
 
@@ -868,6 +1319,7 @@ function attack(attacker, defender, type) {
 
   if (type === "special" && attacker.character.id === "B") {
     spawnProjectile(attacker);
+    playSound("special");
     return;
   }
 
@@ -899,49 +1351,23 @@ function attack(attacker, defender, type) {
   let hitX = attacker.x + attacker.w / 2;
   let hitY = attacker.y + attacker.h / 2;
 
-  let knockX = attacker.facing;
-  let knockY = -0.5;
-
   if (direction === "up") {
     hitY -= 55;
-    knockX = 0.25 * attacker.facing;
-    knockY = -1;
   } else if (direction === "down") {
     hitY += 55;
-    knockX = 0.25 * attacker.facing;
-    knockY = 1;
   } else {
     hitX += attacker.facing * 48;
   }
 
-  const dx =
-    defender.x + defender.w / 2 - hitX;
-
-  const dy =
-    defender.y + defender.h / 2 - hitY;
+  const dx = defender.x + defender.w / 2 - hitX;
+  const dy = defender.y + defender.h / 2 - hitY;
 
   const hit =
     Math.abs(dx) < range * 0.65 &&
     Math.abs(dy) < range * 0.65;
 
   if (hit && defender.invincible <= 0) {
-    if (defender.shield) {
-      attacker.vx -= attacker.facing * 2;
-      shake = 3;
-      return;
-    }
-
-    defender.damage += Math.round(damage);
-
-    const power = 4 + defender.damage * 0.105;
-
-    defender.vx = knockX * power;
-    defender.vy = knockY * power * 0.8;
-
-    defender.jumps = Math.max(defender.jumps, 1);
-    defender.invincible = 24;
-
-    shake = type === "smash" ? 13 : 8;
+    applyHit(attacker, defender, damage, direction, type);
   }
 }
 
@@ -954,7 +1380,9 @@ function dodge(f) {
     gameOver ||
     f.dodgeCooldown > 0 ||
     f.shield ||
-    f.dodging > 0
+    f.dodging > 0 ||
+    f.grabbedBy ||
+    f.grabbingTarget
   ) return;
 
   let dx = 0;
@@ -1002,6 +1430,8 @@ function updateShield() {
     !!keys["u"] &&
     player.dodging <= 0 &&
     player.attack <= 0 &&
+    !player.grabbedBy &&
+    !player.grabbingTarget &&
     !gameOver;
 }
 
@@ -1010,6 +1440,16 @@ function updateShield() {
 // ==========================================
 
 function respawn(f) {
+  if (f.grabbedBy) {
+    f.grabbedBy.grabbingTarget = null;
+    f.grabbedBy = null;
+  }
+
+  if (f.grabbingTarget) {
+    f.grabbingTarget.grabbedBy = null;
+    f.grabbingTarget = null;
+  }
+
   f.stocks--;
 
   if (f.stocks <= 0) {
@@ -1035,6 +1475,10 @@ function respawn(f) {
   f.dodgeCooldown = 0;
   f.airDodgeUsed = false;
   f.shield = false;
+
+  f.grabbingTarget = null;
+  f.grabbedBy = null;
+  f.grabTimer = 0;
 
   f.invincible = 100;
 }
@@ -1064,7 +1508,12 @@ function checkFall(f) {
 function updatePlayer() {
   if (gameOver) return;
 
-  if (player.shield || player.dodging > 0) return;
+  if (
+    player.shield ||
+    player.dodging > 0 ||
+    player.grabbedBy ||
+    player.grabbingTarget
+  ) return;
 
   if (keys["a"] || keys["arrowleft"]) {
     player.vx -= 0.8;
@@ -1076,7 +1525,7 @@ function updatePlayer() {
     player.facing = 1;
   }
 
-  player.vx = Math.max(-6, Math.min(6, player.vx));
+  player.vx = clamp(player.vx, -6, 6);
 }
 
 // ==========================================
@@ -1084,7 +1533,7 @@ function updatePlayer() {
 // ==========================================
 
 function updateCPU() {
-  if (gameOver) return;
+  if (gameOver || cpu.grabbedBy || cpu.grabbingTarget) return;
 
   if (cpu.aiTimer > 0) {
     cpu.aiTimer--;
@@ -1092,8 +1541,9 @@ function updateCPU() {
   }
 
   const distance = player.x - cpu.x;
-
   cpu.facing = distance >= 0 ? 1 : -1;
+
+  const abs = Math.abs(distance);
 
   const offstage =
     cpu.x < 115 ||
@@ -1109,7 +1559,7 @@ function updateCPU() {
     const direction = Math.sign(target - cpu.x);
 
     cpu.vx += direction * 0.9;
-    cpu.vx = Math.max(-5, Math.min(5, cpu.vx));
+    cpu.vx = clamp(cpu.vx, -5, 5);
 
     if (
       cpu.jumps < cpu.maxJumps &&
@@ -1127,19 +1577,23 @@ function updateCPU() {
     return;
   }
 
-  const abs = Math.abs(distance);
-
   if (abs > 65) {
     cpu.vx += Math.sign(distance) * 0.55;
-    cpu.vx = Math.max(-4, Math.min(4, cpu.vx));
-  } else if (Math.random() < 0.65) {
-    const type =
-      Math.random() < 0.3 ? "smash" :
-      cpu.character.id === "B" && Math.random() < 0.4
-        ? "special"
-        : "normal";
+    cpu.vx = clamp(cpu.vx, -4, 4);
+  } else {
+    const chance = Math.random();
 
-    attack(cpu, player, type);
+    if (abs < 55 && chance < 0.12) {
+      grab(cpu, player);
+    } else if (chance < 0.45) {
+      const type =
+        chance < 0.18 ? "smash" :
+        cpu.character.id === "B" && chance < 0.3
+          ? "special"
+          : "normal";
+
+      attack(cpu, player, type);
+    }
   }
 
   if (cpu.grounded && Math.random() < 0.025) {
@@ -1156,10 +1610,8 @@ function updateCPU() {
 function drawHUD() {
   rect(0, 0, W, 65, "#101026dd");
 
-  ctx.textAlign = "left";
-
   text(player.character.name, 30, 28, 21, player.color, "left");
-  text(player.damage + "%", 30, 57, 28, "#ffffff", "left");
+  text(Math.round(player.damage) + "%", 30, 57, 28, "#ffffff", "left");
 
   text(
     "STOCK: " + "● ".repeat(player.stocks),
@@ -1170,10 +1622,8 @@ function drawHUD() {
     "left"
   );
 
-  ctx.textAlign = "right";
-
   text(cpu.character.name, 930, 28, 21, cpu.color, "right");
-  text(cpu.damage + "%", 930, 57, 28, "#ffffff", "right");
+  text(Math.round(cpu.damage) + "%", 930, 57, 28, "#ffffff", "right");
 
   text(
     "STOCK: " + "● ".repeat(cpu.stocks),
@@ -1185,12 +1635,16 @@ function drawHUD() {
   );
 
   text(
-    "SHIFT: DODGE     U: SHIELD",
+    "H: GRAB / THROW     SHIFT: DODGE     U: SHIELD",
     480,
     52,
-    13,
+    12,
     "#b9caff"
   );
+
+  if (player.grabbingTarget) {
+    text("GRAB! PRESS H TO THROW", 480, 95, 17, "#ffe45c");
+  }
 }
 
 // ==========================================
@@ -1222,7 +1676,11 @@ function startBattle() {
   cpu = createFighter(680, cpuCharacter, -1);
 
   projectiles.length = 0;
+  particles.length = 0;
+  effects.length = 0;
 
+  shake = 0;
+  hitStop = 0;
   gameOver = false;
   gameState = "battle";
 
@@ -1265,11 +1723,11 @@ function menuConfirm() {
     const selected = choices[selectIndex];
 
     if (!selectingCPU) {
-      playerCharacter = chooseCharacter(selected, false);
+      playerCharacter = chooseCharacter(selected);
       selectingCPU = true;
       selectIndex = 0;
     } else {
-      cpuCharacter = chooseCharacter(selected, true);
+      cpuCharacter = chooseCharacter(selected);
       startBattle();
     }
   }
@@ -1277,8 +1735,7 @@ function menuConfirm() {
 
 function moveSelection(direction) {
   if (gameState === "title") {
-    menuIndex =
-      (menuIndex + direction + 3) % 3;
+    menuIndex = (menuIndex + direction + 3) % 3;
   }
 
   if (gameState === "select") {
@@ -1359,6 +1816,17 @@ window.addEventListener("keydown", e => {
   if (key === "j") attack(player, cpu, "normal");
   if (key === "k") attack(player, cpu, "smash");
   if (key === "l") attack(player, cpu, "special");
+
+  if (key === "h") {
+    if (player.grabbingTarget) {
+      throwTarget(player);
+    } else if (player.grabbedBy) {
+      // The player cannot throw while grabbed.
+    } else {
+      grab(player, cpu);
+    }
+  }
+
   if (key === "shift") dodge(player);
 
   if (key === "r" && gameOver) {
@@ -1383,11 +1851,22 @@ function update() {
 
   if (gameState !== "battle") return;
 
+  updateEffects();
+
+  if (hitStop > 0) {
+    hitStop--;
+    shake *= 0.86;
+    return;
+  }
+
   if (!gameOver) {
     updateShield();
 
     updatePlayer();
     updateCPU();
+
+    updateGrab(player);
+    updateGrab(cpu);
 
     updateFighter(player);
     updateFighter(cpu);
@@ -1401,6 +1880,8 @@ function update() {
   if (shake > 0) {
     shake *= 0.8;
   }
+
+  if (shake < 0.2) shake = 0;
 }
 
 // ==========================================
@@ -1414,7 +1895,7 @@ function drawAbout() {
 
   text("ABOUT WEB BRAWL", 480, 160, 35, "#00e5ff");
   text("PIXEL FIGHTING ARENA", 480, 220, 20, "#ffffff");
-  text("Ver.0.6 - CHARACTER SELECT UPDATE", 480, 270, 17, "#ffe45c");
+  text("Ver.0.7 - GRAB & IMPACT UPDATE", 480, 270, 17, "#ffe45c");
   text("A small browser fighting game.", 480, 325, 16, "#aaaacc");
   text("PRESS ENTER OR ESC TO RETURN", 480, 410, 14, "#00e5ff");
 }
@@ -1461,6 +1942,7 @@ function draw() {
   drawPixelFighter(player);
   drawPixelFighter(cpu);
 
+  drawEffects();
   drawHUD();
   drawGameOver();
 
@@ -1483,4 +1965,4 @@ loop();
 const status = document.getElementById("status");
 if (status) status.textContent = "READY TO FIGHT!";
 
-console.log("WEB BRAWL Ver.0.6 loaded!");
+console.log("WEB BRAWL Ver.0.7 loaded!");
