@@ -1788,19 +1788,20 @@ function restart() {
   startBattle();
 }
 
-// ==========================================
-// MENU INPUT
-// ==========================================
-
 function menuConfirm() {
   if (gameState === "title") {
     if (menuIndex === 0) {
       gameState = "select";
       selectingCPU = false;
       selectIndex = 0;
+
     } else if (menuIndex === 1) {
+      startOnlineConnection();
+
+    } else if (menuIndex === 2) {
       gameState = "howto";
-    } else {
+
+    } else if (menuIndex === 3) {
       gameState = "about";
     }
 
@@ -1818,17 +1819,6 @@ function menuConfirm() {
       cpuCharacter = chooseCharacter(selected);
       startBattle();
     }
-  }
-}
-
-function moveSelection(direction) {
-  if (gameState === "title") {
-    menuIndex = (menuIndex + direction + 3) % 3;
-  }
-
-  if (gameState === "select") {
-    selectIndex =
-      (selectIndex + direction + choices.length) % choices.length;
   }
 }
 
