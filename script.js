@@ -90,11 +90,20 @@ function setupOnlineConnection(connection) {
 });
 
   connection.on("data", (data) => {
-    if (data && data.type === "hello") {
-      document.getElementById("status").textContent =
-        "PLAYER CONNECTED!";
-    }
-  });
+  if (!data) return;
+
+  if (data.type === "hello") {
+    document.getElementById("status").textContent =
+      "PLAYER CONNECTED!";
+  }
+
+  if (data.type === "character") {
+    onlineOpponentCharacter = chooseCharacter(data.character);
+    onlineOpponentReady = true;
+
+    tryStartOnlineBattle();
+  }
+});
 
   connection.on("close", () => {
     document.getElementById("status").textContent = "PLAYER DISCONNECTED";
