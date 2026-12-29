@@ -2248,7 +2248,16 @@ function drawAbout() {
 
 function draw() {
   ctx.clearRect(0, 0, W, H);
+　 function draw() {
+  ctx.clearRect(0, 0, W, H);
 
+  // DEBUG
+  ctx.fillStyle = "#ff0000";
+  ctx.fillRect(10, 10, 300, 45);
+
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "20px Arial";
+  ctx.fillText("STATE: " + gameState, 20, 40);
   if (gameState === "title") {
   ctx.fillStyle = "#ff0000";
   ctx.fillRect(100, 100, 500, 200);
