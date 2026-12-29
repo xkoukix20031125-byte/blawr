@@ -15,6 +15,7 @@ let onlineOpponentCharacter = null;
 let onlineReady = false;
 let onlineOpponentReady = false;
 function startOnlineConnection() {
+let onlineMode = false;
   if (typeof Peer !== "function") {
     alert("PeerJSが読み込まれていません！");
     return;
