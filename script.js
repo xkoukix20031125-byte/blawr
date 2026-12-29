@@ -2238,10 +2238,12 @@ function draw() {
   }
 
   drawBackground();
-  drawProjectiles();
+drawProjectiles();
 
-  drawPixelFighter(player);
-  drawPixelFighter(cpu);
+drawRespawnPlatforms();
+
+drawPixelFighter(player);
+drawPixelFighter(cpu);
 
   drawEffects();
   drawHUD();
