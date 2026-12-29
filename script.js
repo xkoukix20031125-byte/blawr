@@ -1679,6 +1679,8 @@ function updateShield() {
 // ==========================================
 
 function respawn(f) {
+  if (f.respawning) return;
+
   if (f.grabbedBy) {
     f.grabbedBy.grabbingTarget = null;
     f.grabbedBy = null;
@@ -1696,8 +1698,12 @@ function respawn(f) {
     return;
   }
 
-  f.x = f === player ? 260 : 680;
-  f.y = floorY - f.h;
+  // Respawn platform position
+  f.respawnPlatformX = f === player ? 220 : 650;
+  f.respawnPlatformY = 125;
+
+  f.x = f.respawnPlatformX + 15;
+  f.y = f.respawnPlatformY - f.h;
 
   f.vx = 0;
   f.vy = 0;
@@ -1719,9 +1725,11 @@ function respawn(f) {
   f.grabbedBy = null;
   f.grabTimer = 0;
 
-  f.invincible = 100;
-}
+  f.respawning = true;
+  f.respawnTimer = 300;
 
+  f.invincible = 0;
+}
 // ==========================================
 // BLAST ZONE
 // ==========================================
