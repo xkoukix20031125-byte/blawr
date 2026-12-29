@@ -1808,6 +1808,7 @@ function checkFall(f) {
 // ==========================================
 
 function updatePlayer() {
+  if (player.respawning) return;
   if (gameOver) return;
 
   if (
