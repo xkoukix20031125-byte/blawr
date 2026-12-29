@@ -848,7 +848,9 @@ function drawPreviewCharacter(character, x, y, scale = 2) {
 
 function drawTitleScreen() {
   drawBackground();
-
+  ctx.fillStyle = "red";
+ctx.font = "40px Arial";
+ctx.fillText("TEST MENU", 300, 200);
   rect(110, 75, 740, 390, "#101026dd");
   rect(110, 75, 740, 5, "#00e5ff");
 
