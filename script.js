@@ -1888,22 +1888,6 @@ function menuConfirm() {
     }
   }
 }
-    return;
-  }
-
-  if (gameState === "select") {
-    const selected = choices[selectIndex];
-
-    if (!selectingCPU) {
-      playerCharacter = chooseCharacter(selected);
-      selectingCPU = true;
-      selectIndex = 0;
-    } else {
-      cpuCharacter = chooseCharacter(selected);
-      startBattle();
-    }
-  }
-}
 
 function moveSelection(direction) {
   if (gameState === "title") {
