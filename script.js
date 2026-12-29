@@ -1,3 +1,4 @@
+document.body.innerHTML = "JAVASCRIPT RUNNING!";
 alert("SCRIPT START");
 
 const canvas = document.getElementById("game");
