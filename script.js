@@ -1,4 +1,7 @@
-alert("WEB BRAWL SCRIPT LOADED!");
+alert("SCRIPT START");
+
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
 // ======================================
 // ONLINE BATTLE SYSTEM
 // ======================================
