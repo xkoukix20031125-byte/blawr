@@ -1822,10 +1822,36 @@ function menuConfirm() {
   }
 }
 function menuConfirm() {
-  // 既存のコード
+  if (gameState === "title") {
+    if (menuIndex === 0) {
+      gameState = "select";
+      selectingCPU = false;
+      selectIndex = 0;
+    } else if (menuIndex === 1) {
+      startOnlineConnection();
+    } else if (menuIndex === 2) {
+      gameState = "howto";
+    } else if (menuIndex === 3) {
+      gameState = "about";
+    }
+
+    return;
+  }
+
+  if (gameState === "select") {
+    const selected = choices[selectIndex];
+
+    if (!selectingCPU) {
+      playerCharacter = chooseCharacter(selected);
+      selectingCPU = true;
+      selectIndex = 0;
+    } else {
+      cpuCharacter = chooseCharacter(selected);
+      startBattle();
+    }
+  }
 }
 
-// ここに追加！
 function moveSelection(direction) {
   if (gameState === "title") {
     menuIndex = (menuIndex + direction + 4) % 4;
