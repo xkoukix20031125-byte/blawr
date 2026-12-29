@@ -2095,9 +2095,16 @@ function draw() {
   ctx.clearRect(0, 0, W, H);
 
   if (gameState === "title") {
-    drawTitleScreen();
-    return;
-  }
+  ctx.fillStyle = "#ff0000";
+  ctx.fillRect(100, 100, 500, 200);
+
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "40px Arial";
+  ctx.fillText("DRAW TEST", 150, 200);
+
+  drawTitleScreen();
+  return;
+}
 
   if (gameState === "select") {
     drawCharacterSelect();
