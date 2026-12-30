@@ -198,25 +198,21 @@ function updateOnlineOpponent() {
 
   if (cpu.grabbedBy || cpu.grabbingTarget) return;
 
-  if (cpu.shield || cpu.dodging > 0) return;
+  // 移動
+  const moveSpeed = 5;
 
   if (onlineRemoteInput.left) {
-    cpu.vx -= 0.8;
+    cpu.vx = -moveSpeed;
     cpu.facing = -1;
-  }
-
-  if (onlineRemoteInput.right) {
-    cpu.vx += 0.8;
+  } else if (onlineRemoteInput.right) {
+    cpu.vx = moveSpeed;
     cpu.facing = 1;
+  } else {
+    cpu.vx *= 0.8;
   }
 
-  cpu.vx = clamp(cpu.vx, -6, 6);
-
-  // ジャンプは押した瞬間だけ
-  if (
-    onlineRemoteInput.jump &&
-    !onlinePreviousJump
-  ) {
+  // ジャンプ
+  if (onlineRemoteInput.jump && !onlinePreviousJump) {
     jump(cpu);
   }
 
