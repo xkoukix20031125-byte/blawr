@@ -1,13 +1,15 @@
 // ======================================
+// WEB BRAWL Ver.0.8
+// ONLINE MOVEMENT + JUMP SYNC
+// ======================================
+
+// ======================================
 // ONLINE BATTLE SYSTEM
 // ======================================
 
 let onlinePeer = null;
 let onlineConnection = null;
 let onlineRole = null;
-// ======================================
-// ONLINE BATTLE DATA
-// ======================================
 
 let onlineSelectedCharacter = null;
 let onlineOpponentCharacter = null;
@@ -15,6 +17,15 @@ let onlineOpponentCharacter = null;
 let onlineReady = false;
 let onlineOpponentReady = false;
 let onlineMode = false;
+
+let onlineRemoteInput = {
+  left: false,
+  right: false,
+  jump: false
+};
+
+let onlinePreviousJump = false;
+
 function startOnlineConnection() {
   if (typeof Peer !== "function") {
     alert("PeerJSが読み込まれていません！");
@@ -33,6 +44,7 @@ function startOnlineConnection() {
   onlinePeer.on("open", (id) => {
     if (onlineRole === "host") {
       alert("ルームを作成しました！\n\nルームID:\n" + id);
+
       document.getElementById("status").textContent =
         "WAITING FOR PLAYER...";
     } else {
@@ -40,6 +52,7 @@ function startOnlineConnection() {
 
       if (!roomId) {
         onlinePeer.destroy();
+        onlinePeer = null;
         return;
       }
 
@@ -62,90 +75,157 @@ function startOnlineConnection() {
 
   onlinePeer.on("error", (error) => {
     alert("オンライン接続エラー:\n" + error.type);
-    document.getElementById("status").textContent = "CONNECTION ERROR";
+
+    document.getElementById("status").textContent =
+      "CONNECTION ERROR";
   });
 }
 
 function setupOnlineConnection(connection) {
   connection.on("open", () => {
-  onlineMode = true;
+    onlineMode = true;
 
-  onlineSelectedCharacter = null;
-  onlineOpponentCharacter = null;
+    onlineSelectedCharacter = null;
+    onlineOpponentCharacter = null;
 
-  onlineReady = false;
-  onlineOpponentReady = false;
+    onlineReady = false;
+    onlineOpponentReady = false;
 
-  selectingCPU = false;
-  selectIndex = 0;
+    onlineRemoteInput = {
+      left: false,
+      right: false,
+      jump: false
+    };
 
-  gameState = "select";
+    onlinePreviousJump = false;
 
-  document.getElementById("status").textContent =
-    "ONLINE CHARACTER SELECT";
+    selectingCPU = false;
+    selectIndex = 0;
 
-  connection.send({ type: "hello" });
+    gameState = "select";
 
-  alert("オンライン接続成功！\nキャラクターを選択してください。");
-});
+    document.getElementById("status").textContent =
+      "ONLINE CHARACTER SELECT";
+
+    connection.send({ type: "hello" });
+
+    alert("オンライン接続成功！\nキャラクターを選択してください。");
+  });
 
   connection.on("data", (data) => {
-  if (!data) return;
+    if (!data) return;
 
-  if (data.type === "hello") {
-    document.getElementById("status").textContent =
-      "PLAYER CONNECTED!";
-  }
+    if (data.type === "hello") {
+      document.getElementById("status").textContent =
+        "PLAYER CONNECTED!";
+    }
 
-  if (data.type === "character") {
-    onlineOpponentCharacter = chooseCharacter(data.character);
-    onlineOpponentReady = true;
+    if (data.type === "character") {
+      onlineOpponentCharacter = chooseCharacter(data.character);
+      onlineOpponentReady = true;
 
-    tryStartOnlineBattle();
-  }
-});
+      tryStartOnlineBattle();
+    }
+
+    if (data.type === "input") {
+      onlineRemoteInput = {
+        left: !!data.input.left,
+        right: !!data.input.right,
+        jump: !!data.input.jump
+      };
+    }
+  });
 
   connection.on("close", () => {
-    document.getElementById("status").textContent = "PLAYER DISCONNECTED";
+    onlineMode = false;
+    onlineReady = false;
+    onlineOpponentReady = false;
+
+    onlineRemoteInput = {
+      left: false,
+      right: false,
+      jump: false
+    };
+
     onlineConnection = null;
+
+    document.getElementById("status").textContent =
+      "PLAYER DISCONNECTED";
   });
 
   connection.on("error", (error) => {
     console.error("Connection error:", error);
   });
 }
+
 function tryStartOnlineBattle() {
   if (!onlineReady || !onlineOpponentReady) return;
 
-  if (onlineRole === "host") {
-    playerCharacter = onlineSelectedCharacter;
-    cpuCharacter = onlineOpponentCharacter;
-  } else {
-    playerCharacter = onlineOpponentCharacter;
-    cpuCharacter = onlineSelectedCharacter;
-  }
+  // 両方の端末で自分がplayer、相手がcpuになる
+  playerCharacter = onlineSelectedCharacter;
+  cpuCharacter = onlineOpponentCharacter;
 
   startBattle();
 
   document.getElementById("status").textContent =
     "ONLINE BATTLE!";
 }
-/* ==========================================
-   WEB BRAWL Ver.0.7
-   GRAB & THROW + IMPACT UPDATE
 
-   H: GRAB / THROW
-   J: NORMAL ATTACK
-   K: SMASH
-   L: SPECIAL
+// ======================================
+// ONLINE INPUT
+// ======================================
 
-   A / D       MOVE
-   W           JUMP
-   S           DROP THROUGH PLATFORM
-   SHIFT       DODGE
-   U           SHIELD
-   R           RESTART
-   ========================================== */
+function sendOnlineInput() {
+  if (
+    !onlineMode ||
+    !onlineConnection ||
+    !onlineConnection.open ||
+    gameState !== "battle"
+  ) return;
+
+  onlineConnection.send({
+    type: "input",
+    input: {
+      left: !!(keys["a"] || keys["arrowleft"]),
+      right: !!(keys["d"] || keys["arrowright"]),
+      jump: !!(keys["w"] || keys["arrowup"])
+    }
+  });
+}
+
+function updateOnlineOpponent() {
+  if (!onlineMode || gameOver || cpu.respawning) return;
+
+  if (cpu.grabbedBy || cpu.grabbingTarget) return;
+
+  if (cpu.shield || cpu.dodging > 0) return;
+
+  if (onlineRemoteInput.left) {
+    cpu.vx -= 0.8;
+    cpu.facing = -1;
+  }
+
+  if (onlineRemoteInput.right) {
+    cpu.vx += 0.8;
+    cpu.facing = 1;
+  }
+
+  cpu.vx = clamp(cpu.vx, -6, 6);
+
+  // ジャンプは押した瞬間だけ
+  if (
+    onlineRemoteInput.jump &&
+    !onlinePreviousJump
+  ) {
+    jump(cpu);
+  }
+
+  onlinePreviousJump = onlineRemoteInput.jump;
+}
+
+// ======================================
+// WEB BRAWL Ver.0.8
+// ======================================
 
 const canvas = document.getElementById("game");
 const ctx = canvas.getContext("2d");
@@ -177,12 +257,14 @@ const platforms = [
   { x: 260, y: 315, w: 145, h: 12 },
   { x: 555, y: 315, w: 145, h: 12 }
 ];
+
 const BLAST_ZONE = {
   left: -120,
   right: W + 120,
   top: -160,
   bottom: H + 140
 };
+
 // ======================================
 // ATTACK PLATFORM COLLISION
 // ======================================
@@ -227,9 +309,10 @@ function isAttackBlocked(x1, y1, x2, y2) {
 
   return false;
 }
-// ==========================================
+
+// ======================================
 // CHARACTER DATA
-// ==========================================
+// ======================================
 
 const characters = {
   A: {
@@ -300,9 +383,9 @@ function randomCharacter() {
   return characters[ids[Math.floor(Math.random() * 3)]];
 }
 
-// ==========================================
+// ======================================
 // AUDIO
-// ==========================================
+// ======================================
 
 function playSound(type) {
   try {
@@ -383,13 +466,13 @@ function playSound(type) {
     oscillator.start(now);
     oscillator.stop(now + duration);
   } catch (error) {
-    // Audio is optional. Gameplay continues without it.
+    // Audio is optional.
   }
 }
 
-// ==========================================
+// ======================================
 // FIGHTER
-// ==========================================
+// ======================================
 
 function createFighter(x, character, facing) {
   return {
@@ -430,7 +513,6 @@ function createFighter(x, character, facing) {
     dodging: 0,
     shield: false,
 
-    // Grab system
     grabbingTarget: null,
     grabbedBy: null,
     grabTimer: 0,
@@ -444,9 +526,9 @@ function createFighter(x, character, facing) {
 let player = createFighter(260, playerCharacter, 1);
 let cpu = createFighter(680, cpuCharacter, -1);
 
-// ==========================================
+// ======================================
 // HELPERS
-// ==========================================
+// ======================================
 
 function rect(x, y, w, h, color) {
   ctx.fillStyle = color;
@@ -480,9 +562,9 @@ function otherFighter(f) {
   return f === player ? cpu : player;
 }
 
-// ==========================================
+// ======================================
 // PARTICLES & EFFECTS
-// ==========================================
+// ======================================
 
 function spawnParticles(x, y, color, amount, power = 5) {
   for (let i = 0; i < amount; i++) {
@@ -580,7 +662,6 @@ function drawEffects() {
     );
     ctx.stroke();
 
-    // Slash lines
     if (e.type !== "throw") {
       ctx.lineWidth = e.type === "smash" ? 5 : 3;
 
@@ -604,9 +685,9 @@ function drawEffects() {
   });
 }
 
-// ==========================================
+// ======================================
 // BACKGROUND
-// ==========================================
+// ======================================
 
 function drawBackground() {
   const g = ctx.createLinearGradient(0, 0, 0, H);
@@ -659,6 +740,7 @@ function drawBackground() {
     rect(p.x, p.y + p.h, p.w, 5, "#17182e");
   });
 }
+
 // ======================================
 // RESPAWN PLATFORMS
 // ======================================
@@ -671,12 +753,10 @@ function drawRespawnPlatforms() {
     const y = f.respawnPlatformY;
 
     ctx.save();
-
     ctx.globalAlpha = 0.85;
 
     rect(x, y, 100, 12, "#d9eaff");
     rect(x, y + 12, 100, 5, "#7899cc");
-
     rect(x + 5, y + 2, 90, 3, "#ffffff");
 
     ctx.globalAlpha = 0.25;
@@ -685,9 +765,10 @@ function drawRespawnPlatforms() {
     ctx.restore();
   });
 }
-// ==========================================
+
+// ======================================
 // PIXEL CHARACTER DRAWING
-// ==========================================
+// ======================================
 
 function drawPixelFighter(f) {
   if (f.invincible > 0 && frame % 6 < 3) return;
@@ -723,19 +804,17 @@ function drawPixelFighter(f) {
   const px = -f.w / 2;
   const py = y;
 
-  // Shadow
   ctx.globalAlpha = 0.35;
   ctx.fillStyle = "#000000";
 
   ctx.beginPath();
   ctx.ellipse(0, 434, 23, 6, 0, 0, Math.PI * 2);
   ctx.fill();
+
   ctx.globalAlpha = 1;
 
-  // Back arm
   rect(px + 2, py + 22, 9, 17, c.dark);
 
-  // Legs
   let leg1 = walk * 5;
   let leg2 = -walk * 5;
 
@@ -755,7 +834,6 @@ function drawPixelFighter(f) {
   rect(px + 3 + leg1, py + 51, 13, 5, "#202033");
   rect(px + 19 + leg2, py + 51, 13, 5, "#202033");
 
-  // Body
   rect(px + 3, py + 19, 29, 24, c.color);
   rect(px + 8, py + 23, 19, 14, c.dark);
 
@@ -775,7 +853,6 @@ function drawPixelFighter(f) {
     rect(px - 13, py + 23, 9, 4, c.color);
   }
 
-  // Head
   rect(px + 5, py, 27, 23, c.color);
   rect(px + 9, py + 5, 19, 11, c.skin);
 
@@ -797,10 +874,8 @@ function drawPixelFighter(f) {
     rect(px + 23, py - 7, 6, 10, c.accent);
   }
 
-  // Eye
   rect(px + 23, py + 9, 4, 4, "#17172b");
 
-  // Front arm
   let armX = px + 27;
   let armY = py + 22;
 
@@ -815,7 +890,6 @@ function drawPixelFighter(f) {
 
   rect(armX, armY, 12 + armAngle * 8, 7, c.dark);
 
-  // Shield
   if (f.shield) {
     ctx.globalAlpha = 0.5;
     ctx.fillStyle = "#48dfff";
@@ -830,7 +904,6 @@ function drawPixelFighter(f) {
     ctx.globalAlpha = 1;
   }
 
-  // Dodge effect
   if (f.dodging > 0) {
     ctx.globalAlpha = 0.35;
     ctx.fillStyle = "#ffffff";
@@ -842,14 +915,12 @@ function drawPixelFighter(f) {
     ctx.globalAlpha = 1;
   }
 
-  // Grabbed effect
   if (f.grabbedBy) {
     ctx.strokeStyle = "#ffe45c";
     ctx.lineWidth = 3;
     ctx.strokeRect(px - 5, py - 7, 44, 65);
   }
 
-  // Attack effects
   if (f.attack > 0) {
     const progress = 1 - f.attack / 18;
 
@@ -881,9 +952,9 @@ function drawPixelFighter(f) {
   ctx.restore();
 }
 
-// ==========================================
+// ======================================
 // CHARACTER SELECT PREVIEW
-// ==========================================
+// ======================================
 
 function drawPreviewCharacter(character, x, y, scale = 2) {
   ctx.save();
@@ -920,8 +991,13 @@ function drawPreviewCharacter(character, x, y, scale = 2) {
   ctx.restore();
 }
 
+// ======================================
+// TITLE SCREEN
+// ======================================
+
 function drawTitleScreen() {
   drawBackground();
+
   rect(110, 75, 740, 390, "#101026dd");
   rect(110, 75, 740, 5, "#00e5ff");
 
@@ -960,9 +1036,9 @@ function drawTitleScreen() {
   text("ARROWS: SELECT     ENTER: CONFIRM", 480, 447, 13, "#aaaacc");
 }
 
-// ==========================================
+// ======================================
 // HOW TO PLAY
-// ==========================================
+// ======================================
 
 function drawHowTo() {
   drawBackground();
@@ -991,9 +1067,9 @@ function drawHowTo() {
   text("PRESS ENTER OR ESC TO RETURN", 480, 470, 14, "#00e5ff");
 }
 
-// ==========================================
+// ======================================
 // CHARACTER SELECT
-// ==========================================
+// ======================================
 
 function drawCharacterSelect() {
   drawBackground();
@@ -1002,7 +1078,11 @@ function drawCharacterSelect() {
   rect(45, 45, 870, 5, "#00e5ff");
 
   text(
-    selectingCPU ? "CPU CHARACTER SELECT" : "PLAYER CHARACTER SELECT",
+    onlineMode
+      ? "ONLINE CHARACTER SELECT"
+      : selectingCPU
+        ? "CPU CHARACTER SELECT"
+        : "PLAYER CHARACTER SELECT",
     480,
     100,
     32,
@@ -1010,7 +1090,9 @@ function drawCharacterSelect() {
   );
 
   text(
-    selectingCPU ? "CHOOSE YOUR OPPONENT" : "CHOOSE YOUR FIGHTER",
+    selectingCPU && !onlineMode
+      ? "CHOOSE YOUR OPPONENT"
+      : "CHOOSE YOUR FIGHTER",
     480,
     130,
     14,
@@ -1074,12 +1156,18 @@ function drawCharacterSelect() {
     text("A RANDOM FIGHTER WILL BE CHOSEN", 480, 465, 15, "#ffe45c");
   }
 
-  text("LEFT / RIGHT: SELECT     ENTER: CONFIRM     ESC: BACK", 480, 520, 12, "#aaaacc");
+  text(
+    "LEFT / RIGHT: SELECT     ENTER: CONFIRM     ESC: BACK",
+    480,
+    520,
+    12,
+    "#aaaacc"
+  );
 }
 
-// ==========================================
+// ======================================
 // DAMAGE & KNOCKBACK
-// ==========================================
+// ======================================
 
 function applyHit(attacker, defender, damage, direction, type) {
   if (
@@ -1090,6 +1178,7 @@ function applyHit(attacker, defender, damage, direction, type) {
 
   if (defender.shield) {
     attacker.vx -= attacker.facing * 2;
+
     spawnParticles(
       defender.x + defender.w / 2,
       defender.y + defender.h / 2,
@@ -1100,12 +1189,12 @@ function applyHit(attacker, defender, damage, direction, type) {
 
     shake = Math.max(shake, 3);
     playSound("normal");
+
     return false;
   }
 
   defender.damage += Math.round(damage);
 
-  // Knockback scales smoothly with accumulated damage.
   const power = 4 + defender.damage * 0.105;
 
   let dx = attacker.facing;
@@ -1139,13 +1228,11 @@ function applyHit(attacker, defender, damage, direction, type) {
   return true;
 }
 
-// ==========================================
+// ======================================
 // PHYSICS
-// ==========================================
+// ======================================
 
 function updateFighter(f) {
-
-  // Respawn waiting
   if (f.respawning) {
     f.respawnTimer--;
 
@@ -1235,9 +1322,9 @@ function updateFighter(f) {
   f.animation++;
 }
 
-// ==========================================
+// ======================================
 // JUMP
-// ==========================================
+// ======================================
 
 function jump(f) {
   if (
@@ -1254,9 +1341,9 @@ function jump(f) {
   }
 }
 
-// ==========================================
+// ======================================
 // DROP THROUGH
-// ==========================================
+// ======================================
 
 function dropThrough(f) {
   if (
@@ -1289,9 +1376,9 @@ function dropThrough(f) {
   f.grounded = false;
 }
 
-// ==========================================
+// ======================================
 // GRAB & THROW
-// ==========================================
+// ======================================
 
 function grab(attacker, defender) {
   if (
@@ -1330,6 +1417,7 @@ function grab(attacker, defender) {
       8,
       3
     );
+
     playSound("normal");
     return;
   }
@@ -1367,9 +1455,15 @@ function getThrowDirection(attacker) {
   }
 
   if (attacker === cpu) {
-    const target = player;
-    dx = Math.sign(target.x - attacker.x);
-    dy = Math.random() < 0.3 ? -1 : 0;
+    if (onlineMode) {
+      if (onlineRemoteInput.left) dx = -1;
+      if (onlineRemoteInput.right) dx = 1;
+      if (onlineRemoteInput.jump) dy = -1;
+    } else {
+      const target = player;
+      dx = Math.sign(target.x - attacker.x);
+      dy = Math.random() < 0.3 ? -1 : 0;
+    }
   }
 
   if (dx === 0 && dy === 0) {
@@ -1431,6 +1525,7 @@ function updateGrab(f) {
       f.grabbingTarget.grabbedBy = null;
       f.grabbingTarget = null;
     }
+
     return;
   }
 
@@ -1450,7 +1545,6 @@ function updateGrab(f) {
 
   f.grabTimer++;
 
-  // Keep the target beside the grabber.
   target.x = f.x + (f.facing > 0 ? 30 : -30);
   target.y = f.y + 5;
 
@@ -1462,9 +1556,9 @@ function updateGrab(f) {
   }
 }
 
-// ==========================================
+// ======================================
 // PROJECTILES
-// ==========================================
+// ======================================
 
 function spawnProjectile(f) {
   projectiles.push({
@@ -1485,7 +1579,6 @@ function updateProjectiles() {
     p.x += p.vx;
     p.life--;
 
-    // Platform collision
     let blocked = false;
 
     for (const platform of platforms) {
@@ -1543,6 +1636,7 @@ function drawProjectiles() {
     ctx.fill();
 
     ctx.fillStyle = "#ffffff";
+
     ctx.beginPath();
     ctx.arc(p.x - 3, p.y - 3, 4, 0, Math.PI * 2);
     ctx.fill();
@@ -1551,14 +1645,18 @@ function drawProjectiles() {
   });
 }
 
-// ==========================================
+// ======================================
 // ATTACK
-// ==========================================
+// ======================================
 
 function getAttackDirection(f) {
   if (f === player) {
     if (keys["w"] || keys["arrowup"]) return "up";
     if (keys["s"] || keys["arrowdown"]) return "down";
+  }
+
+  if (f === cpu && onlineMode) {
+    if (onlineRemoteInput.jump) return "up";
   }
 
   return "side";
@@ -1636,7 +1734,10 @@ function attack(attacker, defender, type) {
   const dy = targetY - hitY;
 
   const blocked = isAttackBlocked(
-    hitX, hitY, targetX, targetY
+    hitX,
+    hitY,
+    targetX,
+    targetY
   );
 
   const hit =
@@ -1649,9 +1750,9 @@ function attack(attacker, defender, type) {
   }
 }
 
-// ==========================================
+// ======================================
 // DODGE
-// ==========================================
+// ======================================
 
 function dodge(f) {
   if (
@@ -1699,9 +1800,9 @@ function dodge(f) {
   }
 }
 
-// ==========================================
+// ======================================
 // SHIELD
-// ==========================================
+// ======================================
 
 function updateShield() {
   player.shield =
@@ -1713,9 +1814,9 @@ function updateShield() {
     !gameOver;
 }
 
-// ==========================================
+// ======================================
 // RESPAWN
-// ==========================================
+// ======================================
 
 function respawn(f) {
   if (f.respawning) return;
@@ -1737,7 +1838,6 @@ function respawn(f) {
     return;
   }
 
-  // Respawn platform position
   f.respawnPlatformX = f === player ? 220 : 650;
   f.respawnPlatformY = 125;
 
@@ -1769,9 +1869,10 @@ function respawn(f) {
 
   f.invincible = 0;
 }
-// ==========================================
+
+// ======================================
 // BLAST ZONE
-// ==========================================
+// ======================================
 
 function checkFall(f) {
   if (gameOver || f.respawning) return;
@@ -1787,9 +1888,9 @@ function checkFall(f) {
   }
 }
 
-// ==========================================
+// ======================================
 // PLAYER CONTROL
-// ==========================================
+// ======================================
 
 function updatePlayer() {
   if (player.respawning) return;
@@ -1815,15 +1916,14 @@ function updatePlayer() {
   player.vx = clamp(player.vx, -6, 6);
 }
 
-// ==========================================
-// CPU AI - FAST & AGGRESSIVE
-// ==========================================
+// ======================================
+// CPU AI
+// ======================================
 
 function updateCPU() {
   if (cpu.respawning) return;
   if (gameOver || cpu.grabbedBy || cpu.grabbingTarget) return;
 
-  // AIの判断間隔
   if (cpu.aiTimer > 0) {
     cpu.aiTimer--;
     return;
@@ -1834,7 +1934,6 @@ function updateCPU() {
 
   const abs = Math.abs(distance);
 
-  // ステージ外からの復帰
   const offstage =
     cpu.x < 115 ||
     cpu.x + cpu.w > 845 ||
@@ -1867,20 +1966,15 @@ function updateCPU() {
     return;
   }
 
-  // プレイヤーに接近
   if (abs > 65) {
     cpu.vx += Math.sign(distance) * 1.4;
     cpu.vx = clamp(cpu.vx, -8, 8);
   } else {
     const chance = Math.random();
 
-    // つかみ
     if (abs < 55 && chance < 0.16) {
       grab(cpu, player);
-    }
-
-    // 攻撃
-    else if (chance < 0.55) {
+    } else if (chance < 0.55) {
       const type =
         chance < 0.22 ? "smash" :
         cpu.character.id === "B" && chance < 0.38
@@ -1891,18 +1985,16 @@ function updateCPU() {
     }
   }
 
-  // ジャンプ
   if (cpu.grounded && Math.random() < 0.035) {
     jump(cpu);
   }
 
-  // 次の判断までの時間
   cpu.aiTimer = 2;
 }
 
-// ==========================================
+// ======================================
 // HUD
-// ==========================================
+// ======================================
 
 function drawHUD() {
   rect(0, 0, W, 65, "#101026dd");
@@ -1944,17 +2036,21 @@ function drawHUD() {
   }
 }
 
-// ==========================================
+// ======================================
 // GAME OVER
-// ==========================================
+// ======================================
 
 function drawGameOver() {
   if (!gameOver) return;
 
   rect(0, 0, W, H, "#000000aa");
 
+  const result = onlineMode
+    ? player.stocks > 0 ? "YOU WIN!" : "YOU LOSE!"
+    : player.stocks > 0 ? "YOU WIN!" : "CPU WINS!";
+
   text(
-    player.stocks > 0 ? "YOU WIN!" : "CPU WINS!",
+    result,
     W / 2,
     235,
     48,
@@ -1964,9 +2060,9 @@ function drawGameOver() {
   text("PRESS R TO RESTART", W / 2, 290, 20, "#ffffff");
 }
 
-// ==========================================
+// ======================================
 // START BATTLE
-// ==========================================
+// ======================================
 
 function startBattle() {
   player = createFighter(260, playerCharacter, 1);
@@ -1981,25 +2077,44 @@ function startBattle() {
   gameOver = false;
   gameState = "battle";
 
+  onlineRemoteInput = {
+    left: false,
+    right: false,
+    jump: false
+  };
+
+  onlinePreviousJump = false;
+
   for (const key in keys) {
     keys[key] = false;
   }
 
   const status = document.getElementById("status");
-  if (status) status.textContent = "FIGHT!";
+
+  if (status) {
+    status.textContent = onlineMode
+      ? "ONLINE BATTLE!"
+      : "FIGHT!";
+  }
 }
 
-// ==========================================
+// ======================================
 // RESTART
-// ==========================================
+// ======================================
 
 function restart() {
   startBattle();
 }
 
+// ======================================
+// MENU
+// ======================================
+
 function menuConfirm() {
   if (gameState === "title") {
     if (menuIndex === 0) {
+      onlineMode = false;
+
       gameState = "select";
       selectingCPU = false;
       selectIndex = 0;
@@ -2027,10 +2142,12 @@ function menuConfirm() {
       document.getElementById("status").textContent =
         "WAITING FOR OPPONENT...";
 
-      onlineConnection.send({
-        type: "character",
-        character: onlineSelectedCharacter.id
-      });
+      if (onlineConnection && onlineConnection.open) {
+        onlineConnection.send({
+          type: "character",
+          character: onlineSelectedCharacter.id
+        });
+      }
 
       tryStartOnlineBattle();
       return;
@@ -2058,9 +2175,10 @@ function moveSelection(direction) {
       (selectIndex + direction + choices.length) % choices.length;
   }
 }
-// ==========================================
+
+// ======================================
 // KEYBOARD
-// ==========================================
+// ======================================
 
 window.addEventListener("keydown", e => {
   const key = e.key.toLowerCase();
@@ -2081,7 +2199,6 @@ window.addEventListener("keydown", e => {
 
   keys[key] = true;
 
-  // Menu controls
   if (gameState !== "battle") {
     if (key === "arrowleft" || key === "a") {
       moveSelection(-1);
@@ -2097,7 +2214,25 @@ window.addEventListener("keydown", e => {
 
     if (key === "escape" || key === "backspace") {
       if (gameState === "select") {
-        if (selectingCPU) {
+        if (onlineMode) {
+          onlineMode = false;
+          onlineReady = false;
+          onlineOpponentReady = false;
+          onlineSelectedCharacter = null;
+          onlineOpponentCharacter = null;
+
+          if (onlineConnection) {
+            onlineConnection.close();
+            onlineConnection = null;
+          }
+
+          if (onlinePeer) {
+            onlinePeer.destroy();
+            onlinePeer = null;
+          }
+
+          gameState = "title";
+        } else if (selectingCPU) {
           selectingCPU = false;
           selectIndex = 0;
         } else {
@@ -2112,6 +2247,7 @@ window.addEventListener("keydown", e => {
   }
 
   // Battle controls
+
   if (key === "w" || key === "arrowup") {
     jump(player);
   }
@@ -2135,7 +2271,7 @@ window.addEventListener("keydown", e => {
     if (player.grabbingTarget) {
       throwTarget(player);
     } else if (player.grabbedBy) {
-      // The player cannot throw while grabbed.
+      // Cannot throw while grabbed.
     } else {
       grab(player, cpu);
     }
@@ -2153,12 +2289,14 @@ window.addEventListener("keyup", e => {
 });
 
 window.addEventListener("blur", () => {
-  for (const key in keys) keys[key] = false;
+  for (const key in keys) {
+    keys[key] = false;
+  }
 });
 
-// ==========================================
+// ======================================
 // UPDATE
-// ==========================================
+// ======================================
 
 function update() {
   frame++;
@@ -2177,7 +2315,13 @@ function update() {
     updateShield();
 
     updatePlayer();
-    updateCPU();
+
+    if (onlineMode) {
+      sendOnlineInput();
+      updateOnlineOpponent();
+    } else {
+      updateCPU();
+    }
 
     updateGrab(player);
     updateGrab(cpu);
@@ -2198,9 +2342,9 @@ function update() {
   if (shake < 0.2) shake = 0;
 }
 
-// ==========================================
+// ======================================
 // ABOUT
-// ==========================================
+// ======================================
 
 function drawAbout() {
   drawBackground();
@@ -2209,14 +2353,14 @@ function drawAbout() {
 
   text("ABOUT WEB BRAWL", 480, 160, 35, "#00e5ff");
   text("PIXEL FIGHTING ARENA", 480, 220, 20, "#ffffff");
-  text("Ver.0.7 - GRAB & IMPACT UPDATE", 480, 270, 17, "#ffe45c");
+  text("Ver.0.8 - ONLINE MOVEMENT UPDATE", 480, 270, 17, "#ffe45c");
   text("A small browser fighting game.", 480, 325, 16, "#aaaacc");
   text("PRESS ENTER OR ESC TO RETURN", 480, 410, 14, "#00e5ff");
 }
 
-// ==========================================
+// ======================================
 // DRAW
-// ==========================================
+// ======================================
 
 function draw() {
   ctx.clearRect(0, 0, W, H);
@@ -2263,15 +2407,22 @@ function draw() {
 
   ctx.restore();
 }
-// ==========================================
+
+// ======================================
 // MAIN LOOP
-// ==========================================
+// ======================================
+
 function loop() {
   update();
   draw();
 
   requestAnimationFrame(loop);
 }
+
+// ======================================
+// ERROR HANDLER
+// ======================================
+
 window.onerror = function(message, source, line, column) {
   document.body.innerHTML = `
     <div style="background:#200;color:white;padding:20px;font-size:16px;">
@@ -2282,12 +2433,12 @@ window.onerror = function(message, source, line, column) {
   `;
 };
 
-alert("JAVASCRIPT STARTED");
-
 loop();
 
 const status = document.getElementById("status");
-if (status) status.textContent = "READY TO FIGHT!";
 
-console.log("WEB BRAWL Ver.0.7 loaded!");
+if (status) {
+  status.textContent = "READY TO FIGHT!";
+}
 
+console.log("WEB BRAWL Ver.0.8 loaded!");
