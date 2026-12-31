@@ -129,8 +129,6 @@ function setupOnlineConnection(connection) {
 
   if (data.type === "input") {
   onlineRemoteInput = data.input;
-
-  console.log("REMOTE INPUT:", onlineRemoteInput);
 }
   connection.on("close", () => {
     onlineMode = false;
