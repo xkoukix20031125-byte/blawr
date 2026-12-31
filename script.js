@@ -127,15 +127,11 @@ function setupOnlineConnection(connection) {
       tryStartOnlineBattle();
     }
 
-    if (data.type === "input") {
-      onlineRemoteInput = {
-        left: !!data.input.left,
-        right: !!data.input.right,
-        jump: !!data.input.jump
-      };
-    }
-  });
+  if (data.type === "input") {
+  onlineRemoteInput = data.input;
 
+  console.log("REMOTE INPUT:", onlineRemoteInput);
+}
   connection.on("close", () => {
     onlineMode = false;
     onlineReady = false;
