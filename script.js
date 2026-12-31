@@ -2421,6 +2421,21 @@ function draw() {
 }
 
 // ======================================
+// ERROR HANDLER
+// ======================================
+
+window.onerror = function(message, source, line, column) {
+  document.body.innerHTML = `
+    <div style="background:#200;color:white;padding:20px;font-size:16px;">
+      <h2>WEB BRAWL ERROR</h2>
+      <p>${message}</p>
+      <p>Line: ${line}</p>
+      <p>Column: ${column}</p>
+    </div>
+  `;
+};
+
+// ======================================
 // MAIN LOOP
 // ======================================
 
@@ -2432,20 +2447,8 @@ function loop() {
 }
 
 // ======================================
-// ERROR HANDLER
+// INITIALIZE
 // ======================================
-
-window.onerror = function(message, source, line, column) {
-  document.body.innerHTML = `
-    <div style="background:#200;color:white;padding:20px;font-size:16px;">
-      <h2>WEB BRAWL ERROR</h2>
-      <p>${message}</p>
-      <p>Line: ${line}</p>
-    </div>
-  `;
-};
-
-loop();
 
 const status = document.getElementById("status");
 
@@ -2454,3 +2457,5 @@ if (status) {
 }
 
 console.log("WEB BRAWL Ver.0.8 loaded!");
+
+loop();
