@@ -171,6 +171,28 @@ function tryStartOnlineBattle() {
     "ONLINE BATTLE!";
 }
 
+function updateOnlineOpponent() {
+  if (!onlineMode || gameOver || cpu.respawning) return;
+
+  if (cpu.grabbedBy || cpu.grabbingTarget) return;
+
+  if (onlineRemoteInput.left) {
+    cpu.vx = -5;
+    cpu.facing = -1;
+  } else if (onlineRemoteInput.right) {
+    cpu.vx = 5;
+    cpu.facing = 1;
+  }
+
+  if (onlineRemoteInput.jump && !onlinePreviousJump) {
+    cpu.vy = -13;
+    cpu.grounded = false;
+    cpu.jumps = 1;
+  }
+
+  onlinePreviousJump = onlineRemoteInput.jump;
+}
+
 // ======================================
 // ONLINE INPUT
 // ======================================
