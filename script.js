@@ -553,18 +553,27 @@ function createFighter(x, character, facing) {
     dodgeCooldown: 0,
     airDodgeUsed: false,
     dodging: 0,
+
     shield: false,
 
     grabbingTarget: null,
     grabbedBy: null,
     grabTimer: 0,
 
+    // CHARACTER SPECIAL
+    specialCharge: 0,
+    specialCharging: false,
+
+    specialDashTimer: 0,
+    specialDashHit: false,
+    specialDashVx: 0,
+    specialDashVy: 0,
+
     animation: 0,
     previousX: x,
     aiTimer: 0
   };
 }
-
 let player = createFighter(260, playerCharacter, 1);
 let cpu = createFighter(680, cpuCharacter, -1);
 
