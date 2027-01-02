@@ -1606,22 +1606,9 @@ function updateGrab(f) {
     throwTarget(f);
   }
 }
-
 // ======================================
 // PROJECTILES
 // ======================================
-
-function spawnProjectile(f) {
-  projectiles.push({
-    x: f.x + f.w / 2 + f.facing * 25,
-    y: f.y + 25,
-    vx: f.facing * 9,
-    owner: f,
-    color: f.character.color,
-    life: 100,
-    radius: 12
-  });
-}
 
 function updateProjectiles() {
   for (let i = projectiles.length - 1; i >= 0; i--) {
@@ -1630,18 +1617,21 @@ function updateProjectiles() {
     p.x += p.vx;
     p.life--;
 
+    // PLATFORM COLLISION
     let blocked = false;
 
-    for (const platform of platforms) {
-      const hitPlatform =
-        p.x + p.radius > platform.x &&
-        p.x - p.radius < platform.x + platform.w &&
-        p.y + p.radius > platform.y &&
-        p.y - p.radius < platform.y + platform.h;
+    if (!p.ignorePlatforms) {
+      for (const platform of platforms) {
+        const hitPlatform =
+          p.x + p.radius > platform.x &&
+          p.x - p.radius < platform.x + platform.w &&
+          p.y + p.radius > platform.y &&
+          p.y - p.radius < platform.y + platform.h;
 
-      if (hitPlatform) {
-        blocked = true;
-        break;
+        if (hitPlatform) {
+          blocked = true;
+          break;
+        }
       }
     }
 
@@ -1653,49 +1643,103 @@ function updateProjectiles() {
     const target = p.owner === player ? cpu : player;
 
     const hit =
-      p.x > target.x &&
-      p.x < target.x + target.w &&
-      p.y > target.y &&
-      p.y < target.y + target.h;
+      p.x + p.radius > target.x &&
+      p.x - p.radius < target.x + target.w &&
+      p.y + p.radius > target.y &&
+      p.y - p.radius < target.y + target.h;
 
     if (
       hit &&
       !target.respawning &&
       target.invincible <= 0
     ) {
-      applyHit(p.owner, target, 13, "side", "special");
+      const originalFacing = p.owner.facing;
+
+      p.owner.facing = Math.sign(p.vx) || originalFacing;
+
+      applyHit(
+        p.owner,
+        target,
+        p.damage || 13,
+        "side",
+        "special"
+      );
+
+      p.owner.facing = originalFacing;
+
       projectiles.splice(i, 1);
       continue;
     }
 
-    if (p.life <= 0 || p.x < -50 || p.x > W + 50) {
+    if (
+      p.life <= 0 ||
+      p.x < -60 ||
+      p.x > W + 60
+    ) {
       projectiles.splice(i, 1);
     }
   }
 }
 
+// ======================================
+// PROJECTILE DRAW
+// ======================================
+
 function drawProjectiles() {
   projectiles.forEach(p => {
     ctx.save();
 
-    ctx.shadowBlur = 18;
+    ctx.shadowBlur = p.kind === "charge" ? 28 : 16;
     ctx.shadowColor = p.color;
     ctx.fillStyle = p.color;
 
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
-    ctx.fill();
+    if (p.kind === "shockwave") {
+      ctx.fillRect(
+        p.x - 15,
+        p.y - 7,
+        30,
+        14
+      );
 
-    ctx.fillStyle = "#ffffff";
+      ctx.fillStyle = "#ffffff";
 
-    ctx.beginPath();
-    ctx.arc(p.x - 3, p.y - 3, 4, 0, Math.PI * 2);
-    ctx.fill();
+      ctx.fillRect(
+        p.x - 9,
+        p.y - 3,
+        18,
+        4
+      );
+    } else {
+      ctx.beginPath();
+
+      ctx.arc(
+        p.x,
+        p.y,
+        p.radius,
+        0,
+        Math.PI * 2
+      );
+
+      ctx.fill();
+
+      ctx.fillStyle = "#ffffff";
+
+      ctx.beginPath();
+
+      ctx.arc(
+        p.x - 3,
+        p.y - 3,
+        Math.max(3, p.radius * 0.3),
+        0,
+        Math.PI * 2
+      );
+
+      ctx.fill();
+    }
 
     ctx.restore();
   });
 }
-
 // ======================================
 // CHARACTER SPECIAL SYSTEM
 // ======================================
