@@ -2086,12 +2086,11 @@ function attack(attacker, defender, type) {
     }
 
     // C: SKY DASH
-    if (id === "C") {
-      startSkyDash(attacker);
-      return;
-    }
-  }
-
+if (id === "C") {
+  attacker.cooldown = 0;
+  startSkyDash(attacker);
+  return;
+}
   let damage =
     type === "smash" ? 18 :
     type === "special" ? 15 : 8;
