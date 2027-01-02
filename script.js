@@ -334,6 +334,10 @@ function isAttackBlocked(x1, y1, x2, y2) {
 // CHARACTER DATA
 // ======================================
 
+// ======================================
+// CHARACTER DATA
+// ======================================
+
 const characters = {
   A: {
     id: "A",
@@ -347,8 +351,8 @@ const characters = {
     normalMultiplier: 1.35,
     smashMultiplier: 1.15,
     airMultiplier: 1,
-    special: "POWER PUNCH",
-    description: "Powerful close-range attacks."
+    special: "BURST IMPACT",
+    description: "Creates powerful ground shockwaves."
   },
 
   B: {
@@ -363,8 +367,8 @@ const characters = {
     normalMultiplier: 1,
     smashMultiplier: 0.95,
     airMultiplier: 1,
-    special: "ENERGY SHOT",
-    description: "Launches a projectile."
+    special: "CHARGE SHOT",
+    description: "Hold L to charge a powerful energy shot."
   },
 
   C: {
@@ -379,11 +383,29 @@ const characters = {
     normalMultiplier: 1,
     smashMultiplier: 1,
     airMultiplier: 1.5,
-    special: "SKY BURST",
-    description: "Triple jump and aerial power."
+    special: "SKY DASH",
+    description: "Dashes in any direction."
   }
 };
 
+const choices = ["A", "B", "C", "RANDOM"];
+
+let playerCharacter = characters.A;
+let cpuCharacter = characters.B;
+
+function chooseCharacter(id) {
+  if (id === "RANDOM") {
+    const available = ["A", "B", "C"];
+    id = available[Math.floor(Math.random() * available.length)];
+  }
+
+  return characters[id];
+}
+
+function randomCharacter() {
+  const ids = ["A", "B", "C"];
+  return characters[ids[Math.floor(Math.random() * 3)]];
+}
 const choices = ["A", "B", "C", "RANDOM"];
 
 let playerCharacter = characters.A;
