@@ -407,9 +407,6 @@ function randomCharacter() {
   return characters[ids[Math.floor(Math.random() * 3)]];
 }
 
-let playerCharacter = characters.A;
-let cpuCharacter = characters.B;
-
 function chooseCharacter(id) {
   if (id === "RANDOM") {
     const available = ["A", "B", "C"];
