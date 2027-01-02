@@ -152,13 +152,8 @@ function setupOnlineConnection(connection) {
       "PLAYER DISCONNECTED";
   });
 
+  
   // 通信エラー
-  connection.on("error", (error) => {
-    console.error("Connection error:", error);
-  });
-}
-
-
   connection.on("error", (error) => {
     console.error("Connection error:", error);
   });
@@ -176,6 +171,7 @@ function tryStartOnlineBattle() {
   document.getElementById("status").textContent =
     "ONLINE BATTLE!";
 }
+
 
 function updateOnlineOpponent() {
   if (!onlineMode || gameOver || cpu.respawning) return;
