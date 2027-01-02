@@ -1096,7 +1096,13 @@ function drawHowTo() {
 
   rect(130, 45, 700, 450, "#101026ee");
 
-  text("HOW TO PLAY", 480, 92, 34, "#00e5ff");
+  text(
+    "HOW TO PLAY",
+    480,
+    92,
+    34,
+    "#00e5ff"
+  );
 
   const lines = [
     "A / D       MOVE",
@@ -1105,6 +1111,8 @@ function drawHowTo() {
     "J           NORMAL ATTACK",
     "K           SMASH ATTACK",
     "L           SPECIAL ATTACK",
+    "B: HOLD L   CHARGE SHOT",
+    "C: L + DIRECTION   SKY DASH",
     "H           GRAB / THROW",
     "SHIFT       DODGE",
     "U           SHIELD",
@@ -1112,10 +1120,22 @@ function drawHowTo() {
   ];
 
   lines.forEach((line, i) => {
-    text(line, 480, 140 + i * 29, 16, "#ffffff");
+    text(
+      line,
+      480,
+      135 + i * 27,
+      15,
+      "#ffffff"
+    );
   });
 
-  text("PRESS ENTER OR ESC TO RETURN", 480, 470, 14, "#00e5ff");
+  text(
+    "PRESS ENTER OR ESC TO RETURN",
+    480,
+    470,
+    14,
+    "#00e5ff"
+  );
 }
 
 // ======================================
