@@ -2758,6 +2758,10 @@ function update() {
       updateCPU();
     }
 
+    // SPECIAL MOVES
+    updateSpecialMoves(player, cpu);
+    updateSpecialMoves(cpu, player);
+
     updateGrab(player);
     updateGrab(cpu);
 
@@ -2774,7 +2778,9 @@ function update() {
     shake *= 0.8;
   }
 
-  if (shake < 0.2) shake = 0;
+  if (shake < 0.2) {
+    shake = 0;
+  }
 }
 
 // ======================================
