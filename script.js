@@ -2042,10 +2042,38 @@ function attack(attacker, defender, type) {
     type === "special" ? 45 :
     type === "smash" ? 32 : 22;
 
-  if (type === "special" && attacker.character.id === "B") {
-    spawnProjectile(attacker);
-    playSound("special");
-    return;
+  // CHARACTER SPECIAL
+  if (type === "special") {
+    const id = attacker.character.id;
+
+    // A: BURST IMPACT
+    if (id === "A") {
+      spawnShockwave(attacker);
+
+      attacker.cooldown = 65;
+      attacker.attack = 16;
+      attacker.attackType = "special";
+
+      return;
+    }
+
+    // B: CHARGE SHOT
+    // CPU uses a medium-strength shot.
+    if (id === "B") {
+      spawnChargedProjectile(attacker, 0.55);
+
+      attacker.cooldown = 65;
+      attacker.attack = 12;
+      attacker.attackType = "special";
+
+      return;
+    }
+
+    // C: SKY DASH
+    if (id === "C") {
+      startSkyDash(attacker);
+      return;
+    }
   }
 
   let damage =
@@ -2103,10 +2131,15 @@ function attack(attacker, defender, type) {
     Math.abs(dy) < range * 0.65;
 
   if (hit && defender.invincible <= 0) {
-    applyHit(attacker, defender, damage, direction, type);
+    applyHit(
+      attacker,
+      defender,
+      damage,
+      direction,
+      type
+    );
   }
 }
-
 // ======================================
 // DODGE
 // ======================================
