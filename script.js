@@ -112,6 +112,66 @@ function setupOnlineConnection(connection) {
     alert("オンライン接続成功！\nキャラクターを選択してください。");
   });
 
+  // データ受信
+  connection.on("data", (data) => {
+    if (!data) return;
+
+    if (data.type === "hello") {
+      document.getElementById("status").textContent =
+        "PLAYER CONNECTED!";
+    }
+
+    if (data.type === "character") {
+      onlineOpponentCharacter = chooseCharacter(data.character);
+      onlineOpponentReady = true;
+
+      tryStartOnlineBattle();
+    }
+
+    if (data.type === "input") {
+      onlineRemoteInput = data.input;
+    }
+  });
+
+  // 切断
+  connection.on("close", () => {
+    onlineMode = false;
+    onlineReady = false;
+    onlineOpponentReady = false;
+
+    onlineRemoteInput = {
+      left: false,
+      right: false,
+      jump: false
+    };
+
+    onlineConnection = null;
+
+    document.getElementById("status").textContent =
+      "PLAYER DISCONNECTED";
+  });
+
+  // 通信エラー
+  connection.on("error", (error) => {
+    console.error("Connection error:", error);
+  });
+}
+
+    onlinePreviousJump = false;
+
+    selectingCPU = false;
+    selectIndex = 0;
+
+    gameState = "select";
+
+    document.getElementById("status").textContent =
+      "ONLINE CHARACTER SELECT";
+
+    connection.send({ type: "hello" });
+
+    alert("オンライン接続成功！\nキャラクターを選択してください。");
+  });
+
   connection.on("data", (data) => {
     if (!data) return;
 
