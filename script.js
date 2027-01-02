@@ -1697,6 +1697,268 @@ function drawProjectiles() {
 }
 
 // ======================================
+// CHARACTER SPECIAL SYSTEM
+// ======================================
+
+// ======================================
+// A: BURST IMPACT
+// ======================================
+
+function spawnShockwave(f) {
+  const directions = [-1, 1];
+
+  directions.forEach(direction => {
+    projectiles.push({
+      x: f.x + f.w / 2 + direction * 20,
+      y: f.y + f.h - 8,
+
+      vx: direction * 8,
+
+      owner: f,
+      color: "#20cfff",
+
+      life: 42,
+      radius: 14,
+      damage: 14,
+
+      kind: "shockwave",
+      ignorePlatforms: true
+    });
+  });
+
+  spawnParticles(
+    f.x + f.w / 2,
+    f.y + f.h,
+    "#20cfff",
+    22,
+    7
+  );
+
+  shake = Math.max(shake, 8);
+
+  playSound("special");
+}
+
+// ======================================
+// B: CHARGE SHOT
+// ======================================
+
+function spawnChargedProjectile(f, charge) {
+  const power = clamp(charge, 0, 1);
+
+  const radius = 9 + power * 11;
+  const damage = 9 + power * 13;
+  const speed = 8 + power * 5;
+
+  projectiles.push({
+    x: f.x + f.w / 2 + f.facing * 25,
+    y: f.y + 25,
+
+    vx: f.facing * speed,
+
+    owner: f,
+    color: "#64e58b",
+
+    life: 110,
+    radius,
+
+    damage,
+    kind: "charge"
+  });
+
+  spawnParticles(
+    f.x + f.w / 2,
+    f.y + 25,
+    "#64e58b",
+    8 + Math.round(power * 15),
+    4 + power * 5
+  );
+
+  playSound("special");
+}
+
+function beginRangerCharge(f) {
+  if (
+    f.character.id !== "B" ||
+    f.cooldown > 0 ||
+    f.specialCharging ||
+    f.respawning ||
+    f.shield ||
+    f.dodging > 0 ||
+    f.grabbedBy ||
+    f.grabbingTarget ||
+    gameOver
+  ) return;
+
+  f.specialCharging = true;
+  f.specialCharge = 0;
+
+  spawnParticles(
+    f.x + f.w / 2,
+    f.y + 15,
+    "#64e58b",
+    5,
+    2
+  );
+}
+
+function releaseRangerCharge(f) {
+  if (!f.specialCharging) return;
+
+  f.specialCharging = false;
+
+  if (
+    gameOver ||
+    f.respawning ||
+    f.grabbedBy ||
+    f.grabbingTarget
+  ) {
+    f.specialCharge = 0;
+    return;
+  }
+
+  const charge = clamp(f.specialCharge / 90, 0.1, 1);
+
+  spawnChargedProjectile(f, charge);
+
+  f.cooldown = 55 + charge * 25;
+  f.attack = 12;
+  f.attackType = "special";
+
+  f.specialCharge = 0;
+}
+
+// ======================================
+// C: SKY DASH
+// ======================================
+
+function startSkyDash(f) {
+  if (
+    f.cooldown > 0 ||
+    f.respawning ||
+    f.shield ||
+    f.dodging > 0 ||
+    f.grabbedBy ||
+    f.grabbingTarget ||
+    gameOver
+  ) return;
+
+  let dx = 0;
+  let dy = 0;
+
+  if (f === player) {
+    if (keys["a"] || keys["arrowleft"]) dx--;
+    if (keys["d"] || keys["arrowright"]) dx++;
+
+    if (keys["w"] || keys["arrowup"]) dy--;
+    if (keys["s"] || keys["arrowdown"]) dy++;
+  } else {
+    dx = Math.sign(
+      player.x + player.w / 2 -
+      (f.x + f.w / 2)
+    );
+
+    dy = Math.sign(
+      player.y + player.h / 2 -
+      (f.y + f.h / 2)
+    );
+  }
+
+  if (dx === 0 && dy === 0) {
+    dx = f.facing;
+  }
+
+  const length = Math.hypot(dx, dy) || 1;
+
+  dx /= length;
+  dy /= length;
+
+  f.specialDashVx = dx * 14;
+  f.specialDashVy = dy * 11;
+
+  f.specialDashTimer = 12;
+  f.specialDashHit = false;
+
+  f.vx = f.specialDashVx;
+  f.vy = f.specialDashVy;
+
+  f.cooldown = 70;
+
+  f.attack = 15;
+  f.attackType = "special";
+
+  if (dx !== 0) {
+    f.facing = dx < 0 ? -1 : 1;
+  }
+
+  spawnParticles(
+    f.x + f.w / 2,
+    f.y + f.h / 2,
+    "#c28aff",
+    18,
+    6
+  );
+
+  playSound("special");
+}
+
+// ======================================
+// SPECIAL UPDATE
+// ======================================
+
+function updateSpecialMoves(f, defender) {
+  if (f.specialCharging) {
+    f.specialCharge = Math.min(
+      90,
+      f.specialCharge + 1
+    );
+  }
+
+  if (f.specialDashTimer <= 0) return;
+
+  f.vx = f.specialDashVx;
+  f.vy = f.specialDashVy;
+
+  f.specialDashTimer--;
+
+  spawnParticles(
+    f.x + f.w / 2,
+    f.y + f.h / 2,
+    "#c28aff",
+    2,
+    2
+  );
+
+  const hit =
+    f.x + f.w > defender.x &&
+    f.x < defender.x + defender.w &&
+    f.y + f.h > defender.y &&
+    f.y < defender.y + defender.h;
+
+  if (
+    hit &&
+    !f.specialDashHit &&
+    !defender.respawning &&
+    defender.invincible <= 0
+  ) {
+    applyHit(
+      f,
+      defender,
+      12,
+      "side",
+      "special"
+    );
+
+    f.specialDashHit = true;
+  }
+
+  if (f.specialDashTimer <= 0) {
+    f.specialDashVx = 0;
+    f.specialDashVy = 0;
+  }
+}
+
+// ======================================
 // ATTACK
 // ======================================
 
