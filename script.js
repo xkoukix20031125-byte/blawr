@@ -406,7 +406,6 @@ function randomCharacter() {
   const ids = ["A", "B", "C"];
   return characters[ids[Math.floor(Math.random() * 3)]];
 }
-const choices = ["A", "B", "C", "RANDOM"];
 
 let playerCharacter = characters.A;
 let cpuCharacter = characters.B;
