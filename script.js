@@ -2312,7 +2312,12 @@ function updatePlayer() {
 
 function updateCPU() {
   if (cpu.respawning) return;
-  if (gameOver || cpu.grabbedBy || cpu.grabbingTarget) return;
+
+  if (
+    gameOver ||
+    cpu.grabbedBy ||
+    cpu.grabbingTarget
+  ) return;
 
   if (cpu.aiTimer > 0) {
     cpu.aiTimer--;
@@ -2320,6 +2325,7 @@ function updateCPU() {
   }
 
   const distance = player.x - cpu.x;
+
   cpu.facing = distance >= 0 ? 1 : -1;
 
   const abs = Math.abs(distance);
@@ -2367,21 +2373,22 @@ function updateCPU() {
     } else if (chance < 0.55) {
       const type =
         chance < 0.22 ? "smash" :
-        cpu.character.id === "B" && chance < 0.38
-          ? "special"
-          : "normal";
+        chance < 0.38 ? "special" :
+        "normal";
 
       attack(cpu, player, type);
     }
   }
 
-  if (cpu.grounded && Math.random() < 0.035) {
+  if (
+    cpu.grounded &&
+    Math.random() < 0.035
+  ) {
     jump(cpu);
   }
 
   cpu.aiTimer = 2;
 }
-
 // ======================================
 // HUD
 // ======================================
