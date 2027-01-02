@@ -2074,7 +2074,6 @@ function attack(attacker, defender, type) {
     }
 
     // B: CHARGE SHOT
-    // CPU uses a medium-strength shot.
     if (id === "B") {
       spawnChargedProjectile(attacker, 0.55);
 
@@ -2086,11 +2085,14 @@ function attack(attacker, defender, type) {
     }
 
     // C: SKY DASH
-if (id === "C") {
-  attacker.cooldown = 0;
-  startSkyDash(attacker);
-  return;
-}
+    if (id === "C") {
+      attacker.cooldown = 0;
+      startSkyDash(attacker);
+      return;
+    }
+  }
+
+  // NORMAL ATTACK DAMAGE
   let damage =
     type === "smash" ? 18 :
     type === "special" ? 15 : 8;
