@@ -2643,7 +2643,7 @@ window.addEventListener("keydown", e => {
     return;
   }
 
-  // Battle controls
+  // BATTLE CONTROLS
 
   if (key === "w" || key === "arrowup") {
     jump(player);
@@ -2660,9 +2660,22 @@ window.addEventListener("keydown", e => {
     }
   }
 
-  if (key === "j") attack(player, cpu, "normal");
-  if (key === "k") attack(player, cpu, "smash");
-  if (key === "l") attack(player, cpu, "special");
+  if (key === "j") {
+    attack(player, cpu, "normal");
+  }
+
+  if (key === "k") {
+    attack(player, cpu, "smash");
+  }
+
+  // SPECIAL
+  if (key === "l") {
+    if (player.character.id === "B") {
+      beginRangerCharge(player);
+    } else {
+      attack(player, cpu, "special");
+    }
+  }
 
   if (key === "h") {
     if (player.grabbingTarget) {
@@ -2674,17 +2687,42 @@ window.addEventListener("keydown", e => {
     }
   }
 
-  if (key === "shift") dodge(player);
+  if (key === "shift") {
+    dodge(player);
+  }
 
   if (key === "r" && gameOver) {
     restart();
   }
 });
 
+// KEY RELEASE
+
 window.addEventListener("keyup", e => {
-  keys[e.key.toLowerCase()] = false;
+  const key = e.key.toLowerCase();
+
+  keys[key] = false;
+
+  if (
+    key === "l" &&
+    gameState === "battle" &&
+    player.character.id === "B"
+  ) {
+    releaseRangerCharge(player);
+  }
 });
 
+// WINDOW BLUR
+
+window.addEventListener("blur", () => {
+  if (player.specialCharging) {
+    releaseRangerCharge(player);
+  }
+
+  for (const key in keys) {
+    keys[key] = false;
+  }
+});
 window.addEventListener("blur", () => {
   for (const key in keys) {
     keys[key] = false;
