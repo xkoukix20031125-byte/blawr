@@ -2729,17 +2729,15 @@ window.addEventListener("keyup", e => {
 });
 
 // WINDOW BLUR
-
 window.addEventListener("blur", () => {
-  if (player.specialCharging) {
+  if (
+    gameState === "battle" &&
+    player.character.id === "B" &&
+    player.specialCharging
+  ) {
     releaseRangerCharge(player);
   }
 
-  for (const key in keys) {
-    keys[key] = false;
-  }
-});
-window.addEventListener("blur", () => {
   for (const key in keys) {
     keys[key] = false;
   }
